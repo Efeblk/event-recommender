@@ -15,6 +15,7 @@ test.describe('saved plans', () => {
     const assistant = nav.getByRole('link', { name: 'Plan asistanı' });
     await expect(assistant).toHaveAttribute('href', '/');
     await expect(page.getByText('Giriş bu sunucuda kapalı.')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Plan asistanına dön' })).toHaveAttribute('href', '/');
     await expect(page.getByRole('button', { name: /Google/ })).toHaveCount(0);
     await assistant.click();
     await expect(page).toHaveURL('/');

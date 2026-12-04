@@ -22,6 +22,9 @@ const card = {
 const ndjson = (events: unknown[]) =>
   events.map((event) => JSON.stringify(event)).join('\n') + '\n';
 
+const starterPrompt =
+  "Cumartesi akşamı Kadıköy'de 500 TL altı bir konser, sonra yakında bir şey daha";
+
 test.describe('plan assistant', () => {
   test('streams tool status, text and cards from tool results', async ({
     page,
@@ -33,6 +36,7 @@ test.describe('plan assistant', () => {
         status: 200,
         contentType: 'application/x-ndjson',
         body: ndjson([
+          { type: 'tool', name: 'search_events' },
           { type: 'tool', name: 'search_events' },
           { type: 'cards', tool: 'search_events', cards: [card] },
           { type: 'text', text: 'Gece Cazı cumartesi akşamı için uygun.' },
@@ -47,6 +51,7 @@ test.describe('plan assistant', () => {
       page.getByText('Gece Cazı cumartesi akşamı için uygun.'),
     ).toBeVisible();
     await expect(page.getByText('Etkinlikler aranıyor')).toBeVisible();
+    await expect(page.getByText('Etkinlikler aranıyor')).toHaveCount(1);
     await expect(
       page.getByRole('heading', { name: 'Gece Cazı' }),
     ).toBeVisible();
@@ -62,6 +67,92 @@ test.describe('plan assistant', () => {
     const [first, second] = bodies as { sessionId: string; message: string }[];
     expect(second.sessionId).toBe(first.sessionId);
     expect(second.message).toBe('daha ucuz olsun');
+  });
+
+  test('a starter fills and focuses the composer before the first turn', async ({ page }) => {
+    const requests: unknown[] = [];
+    await page.route('**/api/agent', async (route) => {
+      requests.push(route.request().postDataJSON());
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/x-ndjson',
+        body: ndjson([{ type: 'text', text: 'Tamam.' }, { type: 'done' }]),
+      });
+    });
+
+    await page.goto('/');
+    const composer = page.getByLabel('Mesajın');
+    await page.getByRole('button', { name: /Konser · Bütçe/ }).click();
+    await expect(composer).toHaveValue(starterPrompt);
+    await expect(composer).toBeFocused();
+    expect(requests).toHaveLength(0);
+    await composer.press('Enter');
+    await expect(page.getByText('Tamam.', { exact: true })).toBeVisible();
+    expect(requests).toEqual([expect.objectContaining({ message: starterPrompt })]);
+    await expect(page.getByRole('button', { name: /Konser · Bütçe/ })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Plan asistanı' })).toBeVisible();
+  });
+
+  test('renders tool posters and fills the composer from card and follow-up actions', async ({ page }) => {
+    const posterUrl = 'https://tickets.example/poster.svg';
+    const brokenUrl = 'https://tickets.example/missing-poster.svg';
+    await page.route(posterUrl, (route) => route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="10"><rect width="16" height="10" fill="green"/></svg>',
+    }));
+    await page.route(brokenUrl, (route) => route.fulfill({ status: 404 }));
+    let requests = 0;
+    await page.route('**/api/agent', (route) => {
+      requests++;
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/x-ndjson',
+        body: ndjson([
+          { type: 'tool', name: 'search_events' },
+          {
+            type: 'cards',
+            tool: 'search_events',
+            cards: [
+              { ...card, imageUrl: posterUrl },
+              { ...card, id: 'event-2', title: 'Sahne Cazı' },
+              { ...card, id: 'event-3', title: 'Caz Gecesi', imageUrl: brokenUrl },
+            ],
+          },
+          { type: 'text', text: 'Üç seçenek buldum.' },
+          { type: 'done' },
+        ]),
+      });
+    });
+
+    await page.goto('/');
+    const composer = page.getByLabel('Mesajın');
+    await composer.fill('Kadıköy konser');
+    await page.getByRole('button', { name: 'Gönder' }).click();
+
+    const eventCard = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Gece Cazı' }) });
+    const poster = eventCard.locator('.agent-card-poster img');
+    await poster.scrollIntoViewIfNeeded();
+    await expect(poster).toHaveAttribute('src', posterUrl);
+    await expect(poster).toHaveAttribute('loading', 'lazy');
+    await expect(poster).toHaveAttribute('decoding', 'async');
+    await expect(poster).toHaveAttribute('referrerpolicy', 'no-referrer');
+    await expect.poll(() => poster.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(16);
+
+    const withoutImage = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Sahne Cazı' }) });
+    await expect(withoutImage.locator('.agent-card-poster img')).toHaveCount(0);
+    await expect(withoutImage.locator('.agent-card-fallback svg')).toBeVisible();
+    const withBrokenImage = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Caz Gecesi' }) });
+    await withBrokenImage.locator('.agent-card-poster').scrollIntoViewIfNeeded();
+    await expect(withBrokenImage.locator('.agent-card-poster img')).toHaveCount(0);
+    await expect(withBrokenImage.locator('.agent-card-fallback svg')).toBeVisible();
+
+    await eventCard.getByRole('button', { name: 'Plana ekle' }).click();
+    await expect(composer).toHaveValue('"Gece Cazı" etkinliğinin ayrıntılarını göster ve akşam planına ekle');
+    await expect(composer).toBeFocused();
+    await page.getByRole('button', { name: 'Daha ucuz seçenekler' }).click();
+    await expect(composer).toHaveValue('Daha ucuz seçenekler');
+    await expect(composer).toBeFocused();
+    expect(requests).toBe(1);
   });
 
   test('shows a clear message when the assistant is not configured', async ({
@@ -139,6 +230,30 @@ test.describe('plan assistant', () => {
     await expect(answer.locator('script, b')).toHaveCount(0);
   });
 
+  test('renders ordered lists and keeps source HTML in text nodes', async ({ page }) => {
+    await page.route('**/api/agent', (route) => route.fulfill({
+      status: 200,
+      contentType: 'application/x-ndjson',
+      body: ndjson([
+        {
+          type: 'text',
+          text: '- First option\n3. *Then* see <b>unsafe</b>\n4. Go home',
+        },
+        { type: 'done' },
+      ]),
+    }));
+    await page.goto('/');
+    await page.getByLabel('Mesajın').fill('Find jazz events');
+    await page.getByRole('button', { name: 'Gönder' }).click();
+
+    const answer = page.locator('.agent-turn-assistant');
+    await expect(answer.locator('ul li')).toHaveText(['First option']);
+    await expect(answer.locator('ol')).toHaveAttribute('start', '3');
+    await expect(answer.locator('ol li')).toHaveText(['Then see <b>unsafe</b>', 'Go home']);
+    await expect(answer.locator('ol em')).toHaveText('Then');
+    await expect(answer.locator('b')).toHaveCount(0);
+  });
+
   test('waits for hydration before enabling the composer', async ({ page }) => {
     let releaseScripts!: () => void;
     const scriptsReleased = new Promise<void>((resolve) => {
@@ -159,12 +274,14 @@ test.describe('plan assistant', () => {
     const message = page.getByRole('textbox', { name: 'Mesajın' });
     const send = page.getByRole('button', { name: 'Gönder' });
     const restart = page.getByRole('button', { name: 'Yeni sohbet' });
+    const starter = page.getByRole('button', { name: /Konser · Bütçe/ });
     try {
       await navigation;
       await scriptRequested;
       await expect(message).toBeDisabled();
       await expect(send).toBeDisabled();
       await expect(restart).toBeDisabled();
+      await expect(starter).toBeDisabled();
     } finally {
       releaseScripts();
     }
@@ -172,6 +289,7 @@ test.describe('plan assistant', () => {
     await expect(message).toBeEnabled();
     await expect(send).toBeEnabled();
     await expect(restart).toBeEnabled();
+    await expect(starter).toBeEnabled();
   });
 
   test('keeps navigation and the composer visible at 390px', async ({ page }) => {
@@ -181,11 +299,11 @@ test.describe('plan assistant', () => {
     const link = nav.getByRole('link', { name: 'Plan asistanı' });
     await expect(link).toHaveAttribute('href', '/');
     await expect(link).toHaveAttribute('aria-current', 'page');
-    await expect(link).toBeInViewport();
+    await expect(link).toBeInViewport({ ratio: 1 });
     await expect(page.getByRole('link', { name: 'Etkinlikler', exact: true })).toHaveCount(0);
-    await expect(page.getByRole('textbox', { name: 'Mesajın' })).toBeInViewport();
-    await expect(page.getByRole('button', { name: 'Gönder' })).toBeInViewport();
-    await expect(page.getByRole('button', { name: 'Yeni sohbet' })).toBeInViewport();
+    await expect(page.getByRole('textbox', { name: 'Mesajın' })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('button', { name: 'Gönder' })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('button', { name: 'Yeni sohbet' })).toBeInViewport({ ratio: 1 });
   });
 
   test('redirects the old /plan URL to the assistant', async ({ page }) => {

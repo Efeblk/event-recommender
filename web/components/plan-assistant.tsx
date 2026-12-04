@@ -1,12 +1,15 @@
 'use client';
-import Link from 'next/link';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { ArrowUp, Heart, LoaderCircle, RotateCcw } from 'lucide-react';
+import {
+  ArrowUp, ArrowUpRight, BookmarkCheck, CalendarPlus, CalendarRange, CircleCheck,
+  CloudSun, Drama, FileText, Heart, ListChecks, LoaderCircle, Music, RotateCcw,
+  Route, Search, Ticket,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { AgentCard } from '@/components/agent-card';
 import { AssistantMarkdown } from '@/components/assistant-markdown';
-import { AuthControl } from '@/components/auth-control';
+import { SiteHeader } from '@/components/site-header';
 import { authHeaders, useAuth } from '@/components/auth';
 import type { AgentEventCard } from '@/agent/cards';
 import type { AgentStreamEvent } from '@/agent/turn';
@@ -44,6 +47,61 @@ const TOOL_LABELS: Record<SupportedLanguage, Record<string, string>> = {
     save_favorite: 'Saving favorite',
   },
 };
+const TOOL_ICONS: Record<string, typeof Search> = {
+  search_events: Search,
+  get_event_details: FileText,
+  plan_outing: CalendarRange,
+  plan_route: Route,
+  get_weather: CloudSun,
+  save_plan: BookmarkCheck,
+  list_plans: ListChecks,
+  save_favorite: Heart,
+};
+
+const CAPABILITIES = [
+  { label: 'Akıllı arama', icon: Search },
+  { label: 'Rota & zamanlama', icon: Route },
+  { label: 'Hava durumu', icon: CloudSun },
+  { label: 'Takvim (.ics)', icon: CalendarPlus },
+];
+
+const STARTERS = [
+  {
+    label: 'Konser · Bütçe',
+    prompt: "Cumartesi akşamı Kadıköy'de 500 TL altı bir konser, sonra yakında bir şey daha",
+    language: 'tr',
+    icon: Music,
+  },
+  {
+    label: 'Sahne · Hafta sonu',
+    prompt: "Bu hafta sonu Beşiktaş veya Beyoğlu'nda stand-up ya da tiyatro",
+    language: 'tr',
+    icon: Drama,
+  },
+  {
+    label: 'Jazz · English',
+    prompt: 'Find jazz concerts in Kadıköy this weekend under 600 TL',
+    language: 'en',
+    icon: Ticket,
+  },
+  {
+    label: 'Açık hava · Yarın',
+    prompt: 'Yarın açık hava etkinliği öner, hava durumunu da kontrol et',
+    language: 'tr',
+    icon: CloudSun,
+  },
+];
+
+const FOLLOW_UPS = {
+  tr: ['Daha ucuz seçenekler', 'İki etkinlikli akşam planı yap', 'Hava durumunu kontrol et'],
+  en: ['Cheaper options', 'Build an evening itinerary', 'Check the weather'],
+};
+
+const FAVORITE_LABELS = {
+  tr: { saving: 'Kaydediliyor…', saved: 'Kaydedildi', failed: 'Kaydedilemedi', idle: 'Favorilere ekle' },
+  en: { saving: 'Saving…', saved: 'Saved', failed: 'Could not save', idle: 'Save favorite' },
+};
+
 const SESSION_KEY = 'event-rec.agent.session';
 const MAX_MESSAGE_CHARS = 1000;
 
@@ -111,11 +169,20 @@ export default function PlanAssistant() {
     Record<string, 'saving' | 'saved' | 'failed'>
   >({});
   const auth = useAuth();
-  const bottom = useRef<HTMLDivElement>(null);
+  const composer = useRef<HTMLTextAreaElement>(null);
+  const latestUserTurn = useRef<HTMLDivElement>(null);
+  const turnCount = turns.length;
+  const latestUserIndex = turns.findLastIndex((turn) => turn.role === 'user');
+  const controlsDisabled = !hydrated || busy;
 
   useEffect(() => {
-    bottom.current?.scrollIntoView?.({ block: 'end' });
-  }, [turns]);
+    if (turnCount) latestUserTurn.current?.scrollIntoView({ block: 'start' });
+  }, [turnCount]);
+
+  function fillComposer(prompt: string) {
+    setMessage(prompt.slice(0, MAX_MESSAGE_CHARS));
+    composer.current?.focus({ preventScroll: true });
+  }
 
   function update(id: string, change: (turn: Turn) => Turn) {
     setTurns((current) =>
@@ -183,7 +250,7 @@ export default function PlanAssistant() {
         else if (event.type === 'tool')
           update(answerId, (turn) => ({
             ...turn,
-            tools: [...turn.tools, event.name],
+            tools: [...turn.tools.filter((name) => name !== event.name), event.name],
           }));
         else if (event.type === 'cards')
           update(answerId, (turn) => ({
@@ -230,107 +297,174 @@ export default function PlanAssistant() {
 
   return (
     <div className="site-shell">
-      <header className="site-header">
-        <Link
-          href="/"
-          className="brand"
-          aria-label="Event Recommender ana sayfa"
-        >
-          event recommender<span>✳</span>
-        </Link>
-        <nav aria-label="Ana menü">
-          <Link href="/" aria-current="page">
-            Plan asistanı
-          </Link>
-          {auth.status === 'signed_in' && <Link href="/saved">Kayıtlarım</Link>}
-        </nav>
-        <AuthControl />
-      </header>
+      <SiteHeader page="assistant" />
       <main className="agent-page">
-        <section className="agent-intro" aria-labelledby="agent-title">
-          <h1 id="agent-title">Plan asistanı</h1>
-          <p>
-            Ne yapmak istediğini yaz. Asistan güncel etkinlikleri arar,
-            ayrıntıları kontrol eder ve planı seninle birlikte düzenler. Kartlar
-            yalnızca bilet sitelerindeki kayıtlardan gelir.
-          </p>
-        </section>
         <section
-          className="agent-thread"
-          aria-live="polite"
-          aria-label="Sohbet"
+          className={turnCount ? 'agent-intro agent-intro-compact' : 'agent-intro agent-hero'}
+          aria-labelledby="agent-title"
         >
-          {turns.map((turn) => (
-            <div key={turn.id} className={`agent-turn agent-turn-${turn.role}`}>
-              {turn.role === 'assistant' && turn.tools.length > 0 && (
-                <p className="agent-tools">
-                  {[...new Set(turn.tools)]
-                    .map((tool) => TOOL_LABELS[turn.language][tool] ?? tool)
-                    .join(' · ')}
-                </p>
-              )}
-              {turn.text &&
-                (turn.role === 'assistant' ? (
-                  <AssistantMarkdown text={turn.text} />
-                ) : (
-                  <p className="agent-text">{turn.text}</p>
+          {!turnCount && (
+            <p className="agent-kicker">
+              <span aria-hidden="true">✳</span> İstanbul · Biletinial · Bubilet · Biletix
+            </p>
+          )}
+          <h1 id="agent-title">Plan asistanı</h1>
+          {!turnCount && (
+            <>
+              <p className="agent-description">
+                İstanbul’da ne yapmak istediğini Türkçe veya İngilizce yaz.
+                Birlikte, doğrulanmış bilet kayıtlarından bir plan yapalım.
+              </p>
+              <ul className="agent-capabilities" aria-label="Asistan özellikleri">
+                {CAPABILITIES.map(({ label, icon: Icon }) => (
+                  <li key={label}><Icon size={14} aria-hidden="true" /> {label}</li>
                 ))}
-              {turn.role === 'assistant' &&
-                !turn.text &&
-                busy &&
-                !turn.error && (
-                  <p className="agent-text agent-pending">
-                    <LoaderCircle className="spin" size={16} /> Düşünüyor…
-                  </p>
-                )}
-              {turn.error && (
-                <p className="agent-error" role="alert">
-                  {turn.error}
-                </p>
-              )}
-              {turn.cards.length > 0 && (
-                <div className="agent-cards">
-                  {turn.cards.map((card) => (
-                    <AgentCard
-                      key={card.id}
-                      card={card}
-                      language={turn.language}
-                      actions={
-                        auth.status === 'signed_in' ? (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            disabled={
-                              favorites[card.id] === 'saving' ||
-                              favorites[card.id] === 'saved'
-                            }
-                            onClick={() => void favorite(card.id)}
-                          >
-                            <Heart aria-hidden="true" />
-                            {favorites[card.id] === 'saved'
-                              ? 'Kaydedildi'
-                              : favorites[card.id] === 'failed'
-                                ? 'Kaydedilemedi'
-                                : 'Favorilere ekle'}
-                          </Button>
-                        ) : null
-                      }
-                    />
+              </ul>
+              <div className="starter-section">
+                <h2>Bir örnekle başla</h2>
+                <ul className="starter-prompts">
+                  {STARTERS.map(({ label, prompt, icon: Icon, language }) => (
+                    <li key={prompt}>
+                      <button
+                        type="button"
+                        className="starter-prompt"
+                        disabled={controlsDisabled}
+                        onClick={() => fillComposer(prompt)}
+                      >
+                        <span className="starter-tag">
+                          <Icon size={16} aria-hidden="true" /> {label}
+                          <ArrowUpRight className="starter-arrow" size={16} aria-hidden="true" />
+                        </span>
+                        <span className="starter-text" lang={language}>{prompt}</span>
+                      </button>
+                    </li>
                   ))}
-                </div>
-              )}
-            </div>
-          ))}
-          <div ref={bottom} className="agent-thread-bottom" />
+                </ul>
+              </div>
+            </>
+          )}
         </section>
+        {turnCount > 0 && (
+          <section className="agent-thread" aria-live="polite" aria-label="Sohbet">
+            {turns.map((turn, index) => {
+              if (turn.role === 'user') {
+                return (
+                  <div
+                    key={turn.id}
+                    ref={index === latestUserIndex ? latestUserTurn : null}
+                    className="agent-turn agent-turn-user"
+                    lang={turn.language}
+                  >
+                    <p className="agent-text">{turn.text}</p>
+                  </div>
+                );
+              }
+
+              const latest = index === turnCount - 1;
+              const active = latest && busy && !turn.error;
+              const thinking = active && !turn.text;
+              const english = turn.language === 'en';
+
+              return (
+                <div key={turn.id} className="agent-turn agent-turn-assistant" lang={turn.language}>
+                  <div className="agent-reply">
+                    <span className="agent-avatar" aria-hidden="true">✳</span>
+                    <div className="agent-reply-content">
+                      {turn.tools.length > 0 && (
+                        <div className="agent-tools">
+                          {turn.tools.map((tool, toolIndex) => {
+                            const Icon = TOOL_ICONS[tool] ?? FileText;
+                            const running = active && toolIndex === turn.tools.length - 1;
+                            return (
+                              <span key={tool} className={running ? 'tool-pill is-running' : 'tool-pill'}>
+                                <Icon size={14} aria-hidden="true" />
+                                {TOOL_LABELS[turn.language][tool] ?? tool}
+                                {running
+                                  ? <LoaderCircle className="spin" size={13} aria-hidden="true" />
+                                  : !turn.error && <CircleCheck size={13} aria-hidden="true" />}
+                              </span>
+                            );
+                          })}
+                        </div>
+                      )}
+                      {turn.text && <AssistantMarkdown text={turn.text} />}
+                      {thinking && (
+                        <p className="agent-pending">
+                          <span className="thinking-dot" aria-hidden="true" />
+                          {english ? 'Thinking…' : 'Düşünüyor…'}
+                        </p>
+                      )}
+                      {turn.error && <p className="error-banner" role="alert">{turn.error}</p>}
+                    </div>
+                  </div>
+                  {thinking && turn.tools.includes('search_events') && turn.cards.length === 0 && (
+                    <div className="agent-cards" aria-hidden="true">
+                      <div className="agent-card-skeleton"><div /><span /><span /></div>
+                      <div className="agent-card-skeleton"><div /><span /><span /></div>
+                    </div>
+                  )}
+                  {turn.cards.length > 0 && (
+                    <>
+                      <p className="agent-card-summary">
+                        <Ticket size={16} aria-hidden="true" />
+                        <strong>
+                          {turn.cards.length} {english ? (turn.cards.length === 1 ? 'event' : 'events') : 'etkinlik'}
+                        </strong>
+                        <span aria-hidden="true">·</span>
+                        {english ? 'From ticket records' : 'Bilet kayıtlarından'}
+                      </p>
+                      <div className="agent-cards">
+                        {turn.cards.map((card) => {
+                          const favoriteStatus = favorites[card.id] ?? 'idle';
+                          return (
+                            <AgentCard
+                              key={card.id}
+                              card={card}
+                              language={turn.language}
+                              onAsk={fillComposer}
+                              askDisabled={controlsDisabled}
+                              actions={
+                                auth.status === 'signed_in' && (
+                                  <button
+                                    className={'quiet-button favorite-button' + (favoriteStatus === 'saved' ? ' is-saved' : '')}
+                                    type="button"
+                                    disabled={favoriteStatus === 'saving' || favoriteStatus === 'saved'}
+                                    onClick={() => void favorite(card.id)}
+                                  >
+                                    <Heart size={15} aria-hidden="true" />
+                                    {FAVORITE_LABELS[turn.language][favoriteStatus]}
+                                  </button>
+                                )
+                              }
+                            />
+                          );
+                        })}
+                      </div>
+                      {latest && !busy && !turn.error && (
+                        <ul className="follow-up-prompts" aria-label={english ? 'Follow-up prompts' : 'Devam önerileri'}>
+                          {FOLLOW_UPS[turn.language].map((prompt) => (
+                            <li key={prompt}>
+                              <button className="quiet-button" type="button" onClick={() => fillComposer(prompt)}>
+                                {prompt} <ArrowUpRight size={14} aria-hidden="true" />
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </>
+                  )}
+                </div>
+              );
+            })}
+          </section>
+        )}
         {error && (
           <div className="error-banner" role="alert">
             {error}
           </div>
         )}
         <form
-          className="chat-panel agent-form"
+          className="agent-form"
           onSubmit={(e) => {
             e.preventDefault();
             void send();
@@ -340,11 +474,13 @@ export default function PlanAssistant() {
             Mesajın
           </label>
           <Textarea
+            ref={composer}
             id="agent-message"
             value={message}
             maxLength={MAX_MESSAGE_CHARS}
-            disabled={!hydrated || busy}
-            placeholder="Örn. Cumartesi akşamı Kadıköy’de 500 TL altı bir konser"
+            disabled={controlsDisabled}
+            placeholder="İstanbul’da ne yapmak istersin?"
+            aria-describedby="composer-hint"
             onChange={(e) => setMessage(e.target.value)}
             onKeyDown={(e) => {
               if (
@@ -358,25 +494,32 @@ export default function PlanAssistant() {
             }}
           />
           <div className="chat-actions">
-            <span>Mesajın, plan için Google Gemini’ye gönderilir.</span>
+            <div className="composer-hints">
+              <p id="composer-hint">Enter ile gönder · Shift+Enter yeni satır · Google Gemini</p>
+              {message.length >= 700 && (
+                <span className="composer-count">{message.length} / {MAX_MESSAGE_CHARS} karakter</span>
+              )}
+            </div>
             <div className="chat-action-buttons">
               <Button
                 type="button"
                 variant="ghost"
                 size="icon"
                 onClick={restart}
-                disabled={!hydrated || busy}
+                disabled={controlsDisabled}
                 aria-label="Yeni sohbet"
+                title="Yeni sohbet"
               >
-                <RotateCcw />
+                <RotateCcw aria-hidden="true" />
               </Button>
               <Button
                 type="submit"
                 size="icon"
-                disabled={!hydrated || busy}
+                disabled={controlsDisabled}
                 aria-label="Gönder"
+                title="Gönder"
               >
-                {busy ? <LoaderCircle className="spin" /> : <ArrowUp />}
+                {busy ? <LoaderCircle className="spin" aria-hidden="true" /> : <ArrowUp aria-hidden="true" />}
               </Button>
             </div>
           </div>

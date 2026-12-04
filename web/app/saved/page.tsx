@@ -1,9 +1,9 @@
 'use client';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { CalendarPlus, ExternalLink, MapPin, Trash2 } from 'lucide-react';
+import { ArrowLeft, Bookmark, CalendarDays, CalendarPlus, ExternalLink, Heart, MapPin, Route, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { AuthControl } from '@/components/auth-control';
+import { SiteHeader } from '@/components/site-header';
 import { authHeaders, useAuth } from '@/components/auth';
 import { icsFileName, planToIcs } from '@/lib/ics';
 import type { SavedFavorite, SavedPlan } from '@/lib/user-store';
@@ -39,6 +39,18 @@ async function loadSaved() {
     api<{ favorites: SavedFavorite[] }>('/api/me/favorites'),
   ]);
   return { plans: planBody.plans, favorites: favoriteBody.favorites };
+}
+
+function SavedEmptyState({ children }: { children: string }) {
+  return (
+    <div className="saved-empty">
+      <Bookmark size={23} aria-hidden="true" />
+      <p>{children}</p>
+      <Link href="/" className="ticket-link">
+        <ArrowLeft size={15} aria-hidden="true" /> Plan asistanına dön
+      </Link>
+    </div>
+  );
 }
 
 export default function SavedPage() {
@@ -77,62 +89,70 @@ export default function SavedPage() {
 
   return (
     <div className="site-shell">
-      <header className="site-header">
-        <Link href="/" className="brand" aria-label="Event Recommender ana sayfa">
-          event recommender<span>✳</span>
-        </Link>
-        <nav aria-label="Ana menü">
-          <Link href="/">Plan asistanı</Link>
-          <Link href="/saved" aria-current="page">
-            Kayıtlarım
-          </Link>
-        </nav>
-        <AuthControl />
-      </header>
-      <main className="agent-page">
-        <section className="agent-intro">
+      <SiteHeader page="saved" />
+      <main className="agent-page saved-page">
+        <section className="agent-intro saved-intro">
           <h1>Kayıtlarım</h1>
-          <p>Kaydettiğin planlar ve favori etkinlikler. Planları takvimine .ics dosyası olarak ekleyebilirsin.</p>
+          <p>Kaydettiğin planları ve favori etkinlikleri burada bulabilirsin.</p>
+          {signedIn && plans && favorites && (
+            <ul className="agent-capabilities saved-counts" aria-label="Kayıt sayıları">
+              <li><Bookmark size={14} aria-hidden="true" /> {plans.length} plan</li>
+              <li><Heart size={14} aria-hidden="true" /> {favorites.length} favori</li>
+            </ul>
+          )}
         </section>
-        {auth.status === 'disabled' && <p>Giriş bu sunucuda kapalı.</p>}
-        {auth.status === 'signed_out' && <p>Kayıtlarını görmek için giriş yap.</p>}
-        {error && (
-          <div className="error-banner" role="alert">
-            {error}
+        {auth.status === 'disabled' && <SavedEmptyState>Giriş bu sunucuda kapalı.</SavedEmptyState>}
+        {auth.status === 'signed_out' && <SavedEmptyState>Kayıtlarını görmek için giriş yap.</SavedEmptyState>}
+        {error && <p className="error-banner" role="alert">{error}</p>}
+        {signedIn && plans === null && !error && (
+          <div className="saved-loading">
+            <output className="sr-only">Kayıtlar yükleniyor…</output>
+            <div className="agent-card-skeleton" aria-hidden="true"><span /><span /><span /></div>
+            <div className="agent-card-skeleton" aria-hidden="true"><span /><span /><span /></div>
           </div>
         )}
-        {signedIn && (
+        {signedIn && plans && favorites && (
           <>
             <section aria-labelledby="plans-title" className="saved-section">
               <h2 id="plans-title">Planlar</h2>
-              {plans?.length === 0 && <p>Henüz plan yok. Plan asistanına “bunu kaydet” diyebilirsin.</p>}
-              {plans?.map((plan) => (
-                <article key={plan.id} className="agent-card saved-plan">
-                  <h3>{plan.title}</h3>
-                  {plan.note && <p>{plan.note}</p>}
-                  <ol>
+              {plans.length === 0 && <SavedEmptyState>Henüz plan yok. Plan asistanına “bunu kaydet” diyebilirsin.</SavedEmptyState>}
+              {plans.map((plan) => (
+                <article key={plan.id} className="saved-plan">
+                  <header>
+                    <h3>{plan.title}</h3>
+                    {plan.note && <p>{plan.note}</p>}
+                  </header>
+                  <ol className="saved-timeline" aria-label={plan.title + ' planının durakları'}>
                     {plan.items.map((item, index) => {
-                      const leg = plan.legs.find((l) => l.toEventId === item.eventId);
+                      const leg = plan.legs.find((entry) => entry.toEventId === item.eventId);
                       return (
                         <li key={item.eventId}>
                           {index > 0 && leg?.minutes != null && (
-                            <span className="saved-leg">↓ yaklaşık {leg.minutes} dk yol</span>
+                            <span className="saved-leg">
+                              <Route size={14} aria-hidden="true" /> ↓ yaklaşık {leg.minutes} dk yol
+                            </span>
                           )}
-                          <strong>{formatDate(item.startsAt)}</strong> · {item.title}
-                          <span className="agent-card-venue">
-                            <MapPin size={12} aria-hidden="true" /> {item.venue}
-                            {item.district ? ` · ${item.district}` : ''}
-                          </span>
-                          <a href={item.url} target="_blank" rel="noopener noreferrer">
-                            Bilet <ExternalLink size={12} aria-hidden="true" />
-                          </a>
+                          <div className="saved-stop">
+                            <span className="saved-stop-number" aria-hidden="true">{index + 1}</span>
+                            <time className="saved-time" dateTime={item.startsAt}>
+                              <CalendarDays size={14} aria-hidden="true" /> {formatDate(item.startsAt)}
+                            </time>
+                            <h4>{item.title}</h4>
+                            <p className="agent-card-venue">
+                              <MapPin size={15} aria-hidden="true" />
+                              <span>{item.venue}{item.district ? ' · ' + item.district : ''}</span>
+                            </p>
+                            <a className="ticket-link" href={item.url} target="_blank" rel="noopener noreferrer">
+                              Bilet <ExternalLink size={13} aria-hidden="true" />
+                            </a>
+                          </div>
                         </li>
                       );
                     })}
                   </ol>
                   <div className="saved-actions">
-                    <Button type="button" variant="outline" size="sm" onClick={() => downloadIcs(plan)}>
-                      <CalendarPlus aria-hidden="true" /> Takvime ekle
+                    <Button type="button" size="sm" onClick={() => downloadIcs(plan)}>
+                      <CalendarPlus aria-hidden="true" /> Takvime ekle (.ics)
                     </Button>
                     <Button type="button" variant="ghost" size="sm" onClick={() => void remove('plans', plan.id)}>
                       <Trash2 aria-hidden="true" /> Sil
@@ -143,32 +163,37 @@ export default function SavedPage() {
             </section>
             <section aria-labelledby="favorites-title" className="saved-section">
               <h2 id="favorites-title">Favoriler</h2>
-              {favorites?.length === 0 && <p>Henüz favori yok.</p>}
-              <div className="agent-cards">
-                {favorites?.map((favorite) => (
-                  <article key={favorite.eventId} className="agent-card">
-                    <p className="agent-card-meta">{formatDate(favorite.startsAt)}</p>
-                    <h3>{favorite.title}</h3>
-                    <p className="agent-card-venue">
-                      <MapPin size={12} aria-hidden="true" /> {favorite.venue}
-                    </p>
-                    <div className="saved-actions">
-                      <a href={favorite.url} target="_blank" rel="noopener noreferrer">
-                        Bilet <ExternalLink size={12} aria-hidden="true" />
-                      </a>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => void remove('favorites', favorite.eventId)}
-                        aria-label={`${favorite.title} favorisini sil`}
-                      >
-                        <Trash2 aria-hidden="true" />
-                      </Button>
-                    </div>
-                  </article>
-                ))}
-              </div>
+              {favorites.length === 0 && <SavedEmptyState>Henüz favori yok.</SavedEmptyState>}
+              {favorites.length > 0 && (
+                <div className="agent-cards">
+                  {favorites.map((favorite) => (
+                    <article key={favorite.eventId} className="saved-favorite">
+                      <time className="saved-time" dateTime={favorite.startsAt}>
+                        <CalendarDays size={14} aria-hidden="true" /> {formatDate(favorite.startsAt)}
+                      </time>
+                      <h3>{favorite.title}</h3>
+                      <p className="agent-card-venue">
+                        <MapPin size={15} aria-hidden="true" />
+                        <span>{favorite.venue}{favorite.district ? ' · ' + favorite.district : ''}</span>
+                      </p>
+                      <div className="saved-actions">
+                        <a className="ticket-link" href={favorite.url} target="_blank" rel="noopener noreferrer">
+                          Bilet <ExternalLink size={13} aria-hidden="true" />
+                        </a>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => void remove('favorites', favorite.eventId)}
+                          aria-label={favorite.title + ' favorisini sil'}
+                        >
+                          <Trash2 aria-hidden="true" />
+                        </Button>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              )}
             </section>
           </>
         )}
