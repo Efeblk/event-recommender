@@ -1,93 +1,185 @@
-import { CalendarDays, ExternalLink, MapPin } from 'lucide-react';
+'use client';
+import { useState, type ReactNode } from 'react';
+import Image from 'next/image';
+import {
+  ArrowUpRight, CalendarDays, CalendarPlus, CircleCheck, Drama, MapPin,
+  Mic, Music, Palette, Ticket,
+} from 'lucide-react';
 import type { AgentEventCard } from '@/agent/cards';
 import type { SupportedLanguage } from '@/lib/language';
 
-const sourceName = (source: AgentEventCard['source']) =>
-  source === 'bubilet'
-    ? 'Bubilet'
-    : source === 'biletix'
-      ? 'Biletix'
-      : source === 'biletinial'
-        ? 'Biletinial'
-        : 'Bilet sitesi';
-
-const formatDate = (iso: string) =>
-  new Intl.DateTimeFormat('tr-TR', {
-    timeZone: 'Europe/Istanbul',
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(new Date(iso));
-
-const checkedLabel = (iso: string | undefined, language: SupportedLanguage) => {
-  if (!iso || !Number.isFinite(Date.parse(iso))) return null;
-  const locale = language === 'en' ? 'en-GB' : 'tr-TR';
-  const checkedAt = new Intl.DateTimeFormat(locale, {
-    timeZone: 'Europe/Istanbul',
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(new Date(iso));
-  return language === 'en' ? `Checked ${checkedAt}` : `Kontrol edildi: ${checkedAt}`;
+const SOURCE_NAMES = {
+  bubilet: 'Bubilet',
+  biletix: 'Biletix',
+  biletinial: 'Biletinial',
 };
 
-const formatPrice = (card: Pick<AgentEventCard, 'price' | 'currency' | 'priceKind'>) => {
-  if (card.price === null) return 'Fiyat bilgisi yok';
-  if (card.price === 0) return 'Ücretsiz';
-  const money = new Intl.NumberFormat('tr-TR', {
+function CategoryIcon({ category }: { category: string }) {
+  const style = { size: 36, strokeWidth: 1.25 };
+  switch (category) {
+    case 'Konser':
+    case 'Festival':
+      return <Music {...style} />;
+    case 'Tiyatro':
+    case 'Gösteri':
+      return <Drama {...style} />;
+    case 'Stand-up':
+    case 'Söyleşi':
+      return <Mic {...style} />;
+    case 'Sergi':
+    case 'Workshop':
+    case 'Müze':
+      return <Palette {...style} />;
+    default:
+      return <Ticket {...style} />;
+  }
+}
+
+const localeFor = (language: SupportedLanguage) => language === 'en' ? 'en-GB' : 'tr-TR';
+
+function formatDate(iso: string, language: SupportedLanguage, options: Intl.DateTimeFormatOptions) {
+  return new Intl.DateTimeFormat(localeFor(language), {
+    timeZone: 'Europe/Istanbul',
+    ...options,
+  }).format(new Date(iso));
+}
+
+function formatPrice(
+  { price, currency, priceKind }: Pick<AgentEventCard, 'price' | 'currency' | 'priceKind'>,
+  language: SupportedLanguage,
+) {
+  if (price === null) return language === 'en' ? 'Price unavailable' : 'Fiyat bilgisi yok';
+  if (price === 0 && priceKind !== 'starting_at') return language === 'en' ? 'Free' : 'Ücretsiz';
+  const money = new Intl.NumberFormat(localeFor(language), {
     style: 'currency',
-    currency: card.currency || 'TRY',
+    currency: currency || 'TRY',
     maximumFractionDigits: 2,
-  }).format(card.price);
-  return card.priceKind === 'starting_at' ? `${money}’den başlayan` : money;
-};
+  }).format(price);
+  if (priceKind !== 'starting_at') return money;
+  return language === 'en' ? 'From ' + money : 'Başlangıç: ' + money;
+}
 
-/** A compact card built only from a tool result. */
+function EventPosterImage({ src }: { src: string }) {
+  const [imageError, setImageError] = useState(false);
+
+  if (imageError) return null;
+  return (
+    <Image
+      src={src}
+      alt=""
+      fill
+      unoptimized
+      loading="lazy"
+      decoding="async"
+      referrerPolicy="no-referrer"
+      onError={() => setImageError(true)}
+    />
+  );
+}
+
+/** Renders one session from an agent tool result. */
 export function AgentCard({
   card,
   actions,
   language = 'tr',
+  onAsk,
+  askDisabled = false,
 }: {
   card: AgentEventCard;
-  actions?: React.ReactNode;
+  actions?: ReactNode;
   language?: SupportedLanguage;
+  onAsk?: (prompt: string) => void;
+  askDisabled?: boolean;
 }) {
-  const offers = card.offers.length ? card.offers : [{ source: card.source, url: card.url, price: card.price, currency: card.currency }];
+  const english = language === 'en';
+  const date = formatDate(card.startsAt, language, { day: 'numeric', month: 'short' });
+  const time = formatDate(card.startsAt, language, { hour: '2-digit', minute: '2-digit' });
+  const fullDate = formatDate(card.startsAt, language, {
+    weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
+  });
+  const checked = Number.isFinite(Date.parse(card.checkedAt))
+    ? formatDate(card.checkedAt, language, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+    : null;
+  const isFree = card.price === 0 && card.priceKind !== 'starting_at';
+  const priceClass = card.price === null ? ' is-unknown' : isFree ? ' is-free' : '';
+  const offers = card.offers.length ? card.offers : [
+    { source: card.source, url: card.url, price: card.price, currency: card.currency },
+  ];
+
   return (
-    <article className="agent-card" data-event-id={card.id}>
-      <p className="agent-card-meta">
-        <span className="agent-card-category">{card.category}</span>
-        <span>
-          <CalendarDays size={13} aria-hidden="true" /> {formatDate(card.startsAt)}
-        </span>
-      </p>
-      <h3>{card.title}</h3>
-      <p className="agent-card-venue">
-        <MapPin size={13} aria-hidden="true" /> {card.venue}
-        {card.district ? ` · ${card.district}` : ''}
-      </p>
-      <p className="agent-card-price">{formatPrice(card)}</p>
-      {checkedLabel(card.checkedAt, language) && (
-        <p className="agent-card-checked">{checkedLabel(card.checkedAt, language)}</p>
-      )}
-      {card.availability === 'sold_out' && <p className="agent-card-warning">Tükendi</p>}
-      <ul className="agent-card-offers" aria-label={`${card.title} bilet bağlantıları`}>
-        {offers.map((offer) => (
-          <li key={offer.url}>
-            <a href={offer.url} target="_blank" rel="noopener noreferrer">
-              {sourceName(offer.source)}
-              {offer.price !== null && offers.length > 1
-                ? ` · ${formatPrice({ price: offer.price, currency: offer.currency, priceKind: null })}`
-                : ''}{' '}
-              <ExternalLink size={12} aria-hidden="true" />
-            </a>
-          </li>
-        ))}
-      </ul>
-      {actions}
+    <article className="agent-card" data-event-id={card.id} lang={language}>
+      <div className="agent-card-poster">
+        <div className="agent-card-fallback" aria-hidden="true">
+          <CategoryIcon category={card.category} />
+          <span>{card.district}</span>
+        </div>
+        {card.imageUrl && <EventPosterImage key={card.imageUrl} src={card.imageUrl} />}
+        <div className="agent-card-overlays">
+          <span className="agent-card-category">{card.category}</span>
+          <div className="agent-card-badges">
+            <time className="agent-card-date-pill" dateTime={card.startsAt}>{date} · {time}</time>
+            {card.availability === 'sold_out' && (
+              <span className="agent-card-warning">{english ? 'Sold out' : 'Tükendi'}</span>
+            )}
+          </div>
+        </div>
+      </div>
+      <div className="agent-card-body">
+        <p className="agent-card-meta">
+          <CalendarDays size={15} aria-hidden="true" />
+          <time dateTime={card.startsAt}>{fullDate}</time>
+        </p>
+        <h3>{card.title}</h3>
+        <p className="agent-card-venue">
+          <MapPin size={15} aria-hidden="true" />
+          <span>{card.venue}{card.district ? ' · ' + card.district : ''}</span>
+        </p>
+        <div className="agent-card-facts">
+          <p className={'agent-card-price' + priceClass}>{formatPrice(card, language)}</p>
+          {checked && (
+            <p className="agent-card-checked">
+              <CircleCheck size={14} aria-hidden="true" />
+              <span>{english ? 'Checked ' : 'Kontrol edildi: '}{checked}</span>
+            </p>
+          )}
+        </div>
+      </div>
+      <div className="agent-card-footer">
+        <ul className="agent-card-offers" aria-label={english ? 'Tickets for ' + card.title : card.title + ' bilet bağlantıları'}>
+          {offers.map((offer) => (
+            <li key={offer.url}>
+              <a className="ticket-link" data-source={offer.source} href={offer.url} target="_blank" rel="noopener noreferrer">
+                <span className="source-dot" aria-hidden="true" />
+                <span>
+                  {offer.source ? SOURCE_NAMES[offer.source] : english ? 'Ticket site' : 'Bilet sitesi'}
+                  {offer.price !== null && offers.length > 1
+                    ? ' · ' + formatPrice({ ...offer, priceKind: null }, language)
+                    : ''}
+                </span>
+                <ArrowUpRight size={14} aria-hidden="true" />
+              </a>
+            </li>
+          ))}
+        </ul>
+        {(onAsk || actions) && (
+          <div className="agent-card-actions">
+            {onAsk && (
+              <button
+                className="quiet-button"
+                type="button"
+                disabled={askDisabled}
+                onClick={() => onAsk(english
+                  ? 'Show details for "' + card.title + '" and add it to my evening plan'
+                  : '"' + card.title + '" etkinliğinin ayrıntılarını göster ve akşam planına ekle')}
+              >
+                <CalendarPlus size={15} aria-hidden="true" />
+                {english ? 'Add to plan' : 'Plana ekle'}
+              </button>
+            )}
+            {actions}
+          </div>
+        )}
+      </div>
     </article>
   );
 }

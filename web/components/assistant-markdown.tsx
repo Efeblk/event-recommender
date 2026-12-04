@@ -17,6 +17,7 @@ export function AssistantMarkdown({ text }: { text: string }) {
   const blocks: ReactNode[] = [];
   let paragraph: string[] = [];
   let items: string[] = [];
+  let listStart: number | undefined;
 
   const flushParagraph = () => {
     if (!paragraph.length) return;
@@ -29,21 +30,25 @@ export function AssistantMarkdown({ text }: { text: string }) {
   };
   const flushItems = () => {
     if (!items.length) return;
+    const List = listStart === undefined ? 'ul' : 'ol';
     blocks.push(
-      <ul className="agent-text agent-list" key={`ul-${blocks.length}`}>
+      <List className="agent-text agent-list" key={`list-${blocks.length}`} start={listStart}>
         {items.map((item, index) => (
           <li key={index}>{inline(item)}</li>
         ))}
-      </ul>,
+      </List>,
     );
     items = [];
   };
 
   for (const line of lines) {
-    const item = /^\s*[*-]\s+(.+)$/u.exec(line);
+    const item = /^\s*(?:[*-]|(\d{1,9})\.)\s+(.+)$/u.exec(line);
     if (item) {
       flushParagraph();
-      items.push(item[1]);
+      const start = item[1] === undefined ? undefined : Number(item[1]);
+      if ((start === undefined) !== (listStart === undefined)) flushItems();
+      if (!items.length) listStart = start;
+      items.push(item[2]);
     } else {
       flushItems();
       if (line.trim()) paragraph.push(line);

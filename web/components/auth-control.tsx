@@ -13,17 +13,17 @@ export function AuthControl() {
         <span className="auth-name">
           <UserRound size={14} aria-hidden="true" /> {auth.anonymous ? 'Misafir' : (auth.name ?? auth.email ?? 'Hesabın')}
         </span>
-        <Button type="button" variant="ghost" size="sm" onClick={() => void signOut()}>
+        <Button className="auth-button" type="button" variant="ghost" size="sm" onClick={() => void signOut()}>
           <LogOut aria-hidden="true" /> Çıkış
         </Button>
       </div>
     );
   return (
     <div className="auth-control">
-      <Button type="button" variant="outline" size="sm" onClick={() => void signInWithGoogle().catch(() => undefined)}>
+      <Button className="auth-button" type="button" variant="outline" size="sm" onClick={() => void signInWithGoogle().catch(() => undefined)}>
         <LogIn aria-hidden="true" /> Google ile giriş
       </Button>
-      <Button type="button" variant="ghost" size="sm" onClick={() => void signInAnonymously().catch(() => undefined)}>
+      <Button className="auth-button" type="button" variant="ghost" size="sm" onClick={() => void signInAnonymously().catch(() => undefined)}>
         Misafir
       </Button>
     </div>
