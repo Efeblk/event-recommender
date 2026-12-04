@@ -297,3 +297,16 @@ and English, plan an evening and save it. The final demo runs on that URL.
   1655 eligible sessions; `/` shows the Plan assistant and `/plan` redirects
   to `/`. No live Gemini request was sent. PR #38 stays open: CI fails because
   the new oxlint version has no `react-compiler` rule.
+- 2026-12-04: PR #42 (`a7ee46a`) merged and deployed to Vercel production
+  (`dpl_5WMd42EgzLKFBFpxD1LyT3tsoqcw`). UI upgrades: editorial typography and
+  sticky header, bilingual starter prompts, poster-first event cards with
+  category fallbacks and quick plan actions, icon-backed tool pills, safe
+  ordered-list Markdown, follow-up chips and a connected itinerary timeline on
+  `/saved`. All 10 CI checks (6 required) passed on `926a6e0`; local checks
+  passed (887/887 web tests, typecheck, lint, Node and Vercel builds and smoke
+  checks, 24/24 browser tests, 41/41 recorded agent eval). Live checks: `/`
+  (200) serves the new Plan assistant UI, `/plan` redirects (`307`) to `/`,
+  `/saved` returns `200`, and `/api/health` reports `status: "ok"` with 2914
+  stored and 0 eligible sessions (`catalog.status: "stale"`, expired on
+  2026-12-02). No live Gemini request was sent. A manual collector run is
+  needed to refresh `web/data/events.json` before live demo searches.
