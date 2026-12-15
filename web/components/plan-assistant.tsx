@@ -65,32 +65,72 @@ const CAPABILITIES = [
   { label: 'Takvim (.ics)', icon: CalendarPlus },
 ];
 
+// Each starter states every hard condition (place, time, budget basis), so the
+// assistant can search at once instead of asking a clarifying question.
 const STARTERS = [
   {
     label: 'Konser · Bütçe',
-    prompt: "Cumartesi akşamı Kadıköy'de 500 TL altı bir konser, sonra yakında bir şey daha",
+    prompt: 'Bu hafta sonu akşam kişi başı 600 TL altı bir konser',
     language: 'tr',
     icon: Music,
   },
   {
-    label: 'Sahne · Hafta sonu',
-    prompt: "Bu hafta sonu Beşiktaş veya Beyoğlu'nda stand-up ya da tiyatro",
+    label: 'Stand-up · Kadıköy',
+    prompt: "Bu hafta sonu Kadıköy'de stand-up",
     language: 'tr',
     icon: Drama,
   },
   {
-    label: 'Jazz · English',
-    prompt: 'Find jazz concerts in Kadıköy this weekend under 600 TL',
+    label: 'Evening plan · English',
+    prompt: 'Plan my Saturday evening in Kadıköy: a stand-up show, then a concert nearby',
     language: 'en',
-    icon: Ticket,
+    icon: Route,
   },
   {
-    label: 'Açık hava · Yarın',
-    prompt: 'Yarın açık hava etkinliği öner, hava durumunu da kontrol et',
+    label: 'Tiyatro · Hava durumu',
+    prompt: 'Pazar akşamı Anadolu yakasında tiyatro öner, hava durumunu da kontrol et',
     language: 'tr',
     icon: CloudSun,
   },
 ];
+
+type CatalogSummary = { eligible: number; lastCheckedAt: string };
+
+/** Live catalog size and freshness from `/api/health`. Null until known. */
+function useCatalogSummary() {
+  const [summary, setSummary] = useState<CatalogSummary | null>(null);
+  useEffect(() => {
+    let active = true;
+    fetch('/api/health', { cache: 'no-store' })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((body: { catalog?: { status?: string; eligible?: number; lastCheckedAt?: string } } | null) => {
+        const catalog = body?.catalog;
+        if (
+          active &&
+          catalog?.status === 'ready' &&
+          typeof catalog.eligible === 'number' &&
+          catalog.eligible > 0 &&
+          typeof catalog.lastCheckedAt === 'string'
+        )
+          setSummary({ eligible: catalog.eligible, lastCheckedAt: catalog.lastCheckedAt });
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+  return summary;
+}
+
+function catalogKicker(summary: CatalogSummary | null) {
+  if (!summary) return 'İstanbul · doğrulanmış bilet kayıtları';
+  const checked = new Intl.DateTimeFormat('tr-TR', {
+    timeZone: 'Europe/Istanbul',
+    day: 'numeric',
+    month: 'short',
+  }).format(new Date(summary.lastCheckedAt));
+  return `İstanbul · ${summary.eligible.toLocaleString('tr-TR')} güncel etkinlik · son kontrol ${checked}`;
+}
 
 const FOLLOW_UPS = {
   tr: ['Daha ucuz seçenekler', 'İki etkinlikli akşam planı yap', 'Hava durumunu kontrol et'],
@@ -169,6 +209,7 @@ export default function PlanAssistant() {
     Record<string, 'saving' | 'saved' | 'failed'>
   >({});
   const auth = useAuth();
+  const catalog = useCatalogSummary();
   const composer = useRef<HTMLTextAreaElement>(null);
   const latestUserTurn = useRef<HTMLDivElement>(null);
   const turnCount = turns.length;
@@ -305,7 +346,7 @@ export default function PlanAssistant() {
         >
           {!turnCount && (
             <p className="agent-kicker">
-              <span aria-hidden="true">✳</span> İstanbul · Biletinial · Bubilet · Biletix
+              <span aria-hidden="true">✳</span> {catalogKicker(catalog)}
             </p>
           )}
           <h1 id="agent-title">Plan asistanı</h1>
@@ -314,6 +355,9 @@ export default function PlanAssistant() {
               <p className="agent-description">
                 İstanbul’da ne yapmak istediğini Türkçe veya İngilizce yaz.
                 Birlikte, doğrulanmış bilet kayıtlarından bir plan yapalım.
+              </p>
+              <p className="agent-description-en" lang="en">
+                Plan an Istanbul outing in English or Turkish. The assistant answers in your language.
               </p>
               <ul className="agent-capabilities" aria-label="Asistan özellikleri">
                 {CAPABILITIES.map(({ label, icon: Icon }) => (

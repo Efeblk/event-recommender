@@ -23,7 +23,7 @@ const ndjson = (events: unknown[]) =>
   events.map((event) => JSON.stringify(event)).join('\n') + '\n';
 
 const starterPrompt =
-  "Cumartesi akşamı Kadıköy'de 500 TL altı bir konser, sonra yakında bir şey daha";
+  'Bu hafta sonu akşam kişi başı 600 TL altı bir konser';
 
 test.describe('plan assistant', () => {
   test('streams tool status, text and cards from tool results', async ({
@@ -311,5 +311,23 @@ test.describe('plan assistant', () => {
     await expect(page).toHaveURL('/');
     await expect(page.getByRole('heading', { name: 'Plan asistanı' })).toBeVisible();
     await expect(page.getByRole('textbox', { name: 'Mesajın' })).toBeEnabled();
+  });
+
+  test('shows the live catalog size and check date, with a safe fallback', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByText('İstanbul · doğrulanmış bilet kayıtları')).toBeVisible();
+    await page.route('**/api/health', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          status: 'ok',
+          catalog: { status: 'ready', eligible: 2301, lastCheckedAt: '2026-12-15T12:51:18.426Z' },
+        }),
+      }),
+    );
+    await page.reload();
+    await expect(page.getByText('İstanbul · 2.301 güncel etkinlik · son kontrol 15 Ara')).toBeVisible();
+    await expect(page.getByText('Plan an Istanbul outing in English or Turkish.', { exact: false })).toBeVisible();
   });
 });
