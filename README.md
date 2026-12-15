@@ -160,7 +160,7 @@ npm run test:smoke:node
 ```
 
 `npm run eval:agent` replays the agent evaluation (`web/fixtures/agent-v1.json`,
-34 Turkish and English conversations). The tools run on a synthetic catalog
+41 Turkish and English conversations). The tools run on a synthetic catalog
 (`web/evals/agent-catalog-v1.ts`) with fake route and weather services, so
 the replay has no network calls. It reports hard-constraint violations,
 duplicate cards, event titles that no tool returned, and the pass rate.

@@ -197,6 +197,13 @@ and English, plan an evening and save it. The final demo runs on that URL.
   The scripted replay ranks adult options first.
 - A budget without a basis ("500 TL altı") makes the agent ask per person,
   per ticket or total before it searches. Check if one default is safe.
+- Biletix detail pages no longer carry event data in `#ng-state` (found
+  2026-12-15). Its `/wbtxapi/api/v1/bxcached/` API is disallowed in
+  `robots.txt`. Most Biletix pages now fail with `schema_missing`. A new
+  adapter may use only allowed sources, for example the page JSON-LD.
+- Bubilet returns a Cloudflare challenge (HTTP 403) to the collector user
+  agent since 2026-12-15. Do not change the user agent to pass the
+  challenge. Ask Bubilet for access or leave the source out.
 
 ## Status log
 
@@ -310,3 +317,22 @@ and English, plan an evening and save it. The final demo runs on that URL.
   stored and 0 eligible sessions (`catalog.status: "stale"`, expired on
   2026-12-02). No live Gemini request was sent. A manual collector run is
   needed to refresh `web/data/events.json` before live demo searches.
+- 2026-12-15: Course requirements confirmed from the "Group Project
+  Guidelines" and the week 1 slides: the graded final presentation shows a
+  working demo, architecture decisions, the skills and rules we designed and
+  the security measures. Live check before this work: `/api/health` reported
+  `catalog.status: "stale"` with 0 eligible sessions, and Firebase was not
+  added to `event-rec-demo-1ae0`, so sign-in was off.
+- 2026-12-15: PR #51 (`1a8461f`) merged. `FIREBASE_SIGN_IN_PROVIDERS` selects
+  the sign-in buttons (`google`, `anonymous`). All 10 CI checks passed; local
+  checks passed (888/888 web tests, typecheck, lint, Node and Vercel smoke
+  checks, 26/26 browser tests).
+- 2026-12-15: Manual collection run refreshed `web/data/events.json`.
+  Result: 2441 sessions (Biletinial 2101, Biletix 340), all checked on
+  2026-12-15 and all in the future. Biletinial: 492 of 748 detail pages
+  verified. Biletix: 82 of 1197 attempted pages verified; the rest failed
+  with `schema_missing` (see the Later list). Bubilet: 0 pages, because the
+  city page returns a Cloudflare challenge to the collector user agent. The
+  run stopped at the raw storage budget (1945 of 2000 detail pages).
+  The 41-case recorded agent evaluation passes (0 hard-condition
+  violations, 0 duplicate cards, 0 invented events).
