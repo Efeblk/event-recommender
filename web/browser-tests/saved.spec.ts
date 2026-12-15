@@ -28,4 +28,23 @@ test.describe('saved plans', () => {
     await expect(page.getByRole('link', { name: 'Kayıtlarım' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: /Google/ })).toHaveCount(0);
   });
+
+  test('shows only guest sign-in when the server allows only anonymous sign-in', async ({ page }) => {
+    await page.route('**/api/site', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          donationUrl: null,
+          requestLog: false,
+          intentVersion: 1,
+          firebase: { apiKey: 'test-key', authDomain: 'event-rec-test.firebaseapp.com', projectId: 'event-rec-test' },
+          signInProviders: ['anonymous'],
+        }),
+      }),
+    );
+    await page.goto('/');
+    await expect(page.getByRole('button', { name: 'Misafir girişi' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Google/ })).toHaveCount(0);
+  });
 });

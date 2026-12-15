@@ -1,16 +1,17 @@
 'use client';
 import { useSyncExternalStore } from 'react';
 import type { Auth, User } from 'firebase/auth';
-import type { FirebaseWebConfig } from '@/lib/auth';
+import type { FirebaseWebConfig, SignInProvider } from '@/lib/auth';
 
 export type AuthState =
   | { status: 'loading' }
   | { status: 'disabled' }
-  | { status: 'signed_out' }
+  | { status: 'signed_out'; providers: SignInProvider[] }
   | { status: 'signed_in'; name: string | null; email: string | null; anonymous: boolean };
 
 let state: AuthState = { status: 'loading' };
 let auth: Auth | null = null;
+let providers: SignInProvider[] = ['google', 'anonymous'];
 let started = false;
 const listeners = new Set<() => void>();
 
@@ -22,7 +23,7 @@ function publish(next: AuthState) {
 function fromUser(user: User | null): AuthState {
   return user
     ? { status: 'signed_in', name: user.displayName, email: user.email, anonymous: user.isAnonymous }
-    : { status: 'signed_out' };
+    : { status: 'signed_out', providers };
 }
 
 /** Loads Firebase only when the server publishes sign-in settings. */
@@ -32,8 +33,10 @@ async function start() {
   try {
     const site = (await (await fetch('/api/site', { cache: 'no-store' })).json()) as {
       firebase?: FirebaseWebConfig | null;
+      signInProviders?: SignInProvider[];
     };
     if (!site.firebase) return publish({ status: 'disabled' });
+    if (site.signInProviders?.length) providers = site.signInProviders;
     const [{ initializeApp }, firebaseAuth] = await Promise.all([import('firebase/app'), import('firebase/auth')]);
     auth = firebaseAuth.getAuth(initializeApp(site.firebase));
     firebaseAuth.onAuthStateChanged(auth, (user) => publish(fromUser(user)));
