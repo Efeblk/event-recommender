@@ -347,3 +347,9 @@ and English, plan an evening and save it. The final demo runs on that URL.
   1000 TL, Biletinial). Both match their records in `web/data/events.json`,
   with Istanbul local times. Sign-in stays off until Firebase is added to
   the project.
+- 2026-12-15: PR #54 (`ea6ac4c`) merged and deployed to Vercel production
+  (`dpl_egmfTjjzTPxk2qm96sxt2dePMMK2`). All 6 required CI checks passed. The
+  hero shows the live catalog size and last check date from `/api/health`,
+  an English line, and four new starter prompts with all hard conditions.
+  Live `/` serves the new text. `/api/health` reports `ready`, 2441 stored
+  and 2294 eligible sessions.
