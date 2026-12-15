@@ -20,12 +20,22 @@ export function AuthControl() {
     );
   return (
     <div className="auth-control">
-      <Button className="auth-button" type="button" variant="outline" size="sm" onClick={() => void signInWithGoogle().catch(() => undefined)}>
-        <LogIn aria-hidden="true" /> Google ile giriş
-      </Button>
-      <Button className="auth-button" type="button" variant="ghost" size="sm" onClick={() => void signInAnonymously().catch(() => undefined)}>
-        Misafir
-      </Button>
+      {auth.providers.includes('google') && (
+        <Button className="auth-button" type="button" variant="outline" size="sm" onClick={() => void signInWithGoogle().catch(() => undefined)}>
+          <LogIn aria-hidden="true" /> Google ile giriş
+        </Button>
+      )}
+      {auth.providers.includes('anonymous') && (
+        <Button
+          className="auth-button"
+          type="button"
+          variant={auth.providers.includes('google') ? 'ghost' : 'outline'}
+          size="sm"
+          onClick={() => void signInAnonymously().catch(() => undefined)}
+        >
+          {!auth.providers.includes('google') && <LogIn aria-hidden="true" />} Misafir girişi
+        </Button>
+      )}
     </div>
   );
 }

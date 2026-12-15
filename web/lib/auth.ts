@@ -89,6 +89,21 @@ export interface FirebaseWebConfig {
   projectId: string;
 }
 
+export type SignInProvider = 'google' | 'anonymous';
+const SIGN_IN_PROVIDERS: readonly SignInProvider[] = ['google', 'anonymous'];
+
+/**
+ * Sign-in methods that the UI shows. `FIREBASE_SIGN_IN_PROVIDERS` is a comma
+ * list of `google` and `anonymous`. Missing or invalid values show both.
+ */
+export function signInProvidersFrom(env: Record<string, string | undefined>): SignInProvider[] {
+  const requested = (env.FIREBASE_SIGN_IN_PROVIDERS ?? '')
+    .split(',')
+    .map((value) => value.trim().toLowerCase());
+  const providers = SIGN_IN_PROVIDERS.filter((provider) => requested.includes(provider));
+  return providers.length ? providers : [...SIGN_IN_PROVIDERS];
+}
+
 /** Public Firebase web settings. Without them, sign-in is off. */
 export function firebaseWebConfigFrom(env: Record<string, string | undefined>): FirebaseWebConfig | null {
   const apiKey = env.FIREBASE_WEB_API_KEY?.trim();

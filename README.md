@@ -90,7 +90,9 @@ Other settings. Each feature turns off safely when its setting is missing:
 
 - `GOOGLE_MAPS_API_KEY`: travel times. Without it, legs have status `unavailable`.
 - `FIREBASE_WEB_API_KEY`, `FIREBASE_PROJECT_ID` and `FIREBASE_AUTH_DOMAIN`:
-  Google and guest sign-in. Without them, the UI hides sign-in. The server
+  Google and guest sign-in. Without them, the UI hides sign-in.
+  `FIREBASE_SIGN_IN_PROVIDERS` (`google`, `anonymous` or both,
+  comma-separated) selects the buttons. The default is both. The server
   checks Firebase ID tokens (RS256, Google certificates) and sets per-user
   limits of 6 turns per minute and 60 per hour.
 - `EVENT_REC_GCP_PROJECT` and `GOOGLE_SERVICE_ACCOUNT_JSON_BASE64`: Firestore

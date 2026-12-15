@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, createSign } from 'node:crypto';
 import { BaseLlm, type LlmRequest, type LlmResponse } from '@google/adk';
-import { verifyFirebaseIdToken, bearerToken, firebaseWebConfigFrom } from '../lib/auth.ts';
+import { verifyFirebaseIdToken, bearerToken, firebaseWebConfigFrom, signInProvidersFrom } from '../lib/auth.ts';
 import {
   createUserStore,
   memoryDocuments,
@@ -125,6 +125,13 @@ await test('bearer tokens and public Firebase settings are read strictly', () =>
     projectId: 'event-rec-test',
     authDomain: 'event-rec-test.firebaseapp.com',
   });
+});
+
+await test('sign-in providers default to Google and guest, and accept a strict subset', () => {
+  assert.deepEqual(signInProvidersFrom({}), ['google', 'anonymous']);
+  assert.deepEqual(signInProvidersFrom({ FIREBASE_SIGN_IN_PROVIDERS: 'anonymous' }), ['anonymous']);
+  assert.deepEqual(signInProvidersFrom({ FIREBASE_SIGN_IN_PROVIDERS: ' Anonymous , google ' }), ['google', 'anonymous']);
+  assert.deepEqual(signInProvidersFrom({ FIREBASE_SIGN_IN_PROVIDERS: 'github' }), ['google', 'anonymous']);
 });
 
 // --- Saved data -------------------------------------------------------------
