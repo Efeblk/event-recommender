@@ -336,3 +336,14 @@ and English, plan an evening and save it. The final demo runs on that URL.
   run stopped at the raw storage budget (1945 of 2000 detail pages).
   The 41-case recorded agent evaluation passes (0 hard-condition
   violations, 0 duplicate cards, 0 invented events).
+- 2026-12-15: PR #52 (`846a59a`) merged and deployed to Vercel production
+  (`dpl_4L36LvgdQrZ8xQnQt8BF33bTqjHx`). All 10 CI checks passed. Live checks:
+  `/api/health` reports `catalog.status: "ready"` with 2441 stored and 2301
+  eligible sessions; the catalog expires on 2026-12-29. Live English test
+  ("stand-up comedy in Kadikoy this weekend"): `search_events` and
+  `get_event_details`, two cards: "Kadıköy Stand Up Gecesi Cuma 21:45"
+  (Infiniti Comedy Club, 18 Dec 21:45, 300 TL, Biletix) and "Sergen Deveci
+  Ketenpere / Olan Stand Up" (Lineup Suadiye, Kadıköy address, 19 Dec 20:00,
+  1000 TL, Biletinial). Both match their records in `web/data/events.json`,
+  with Istanbul local times. Sign-in stays off until Firebase is added to
+  the project.
