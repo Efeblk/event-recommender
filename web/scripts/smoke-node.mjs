@@ -74,6 +74,7 @@ try {
     requestLog: false,
     intentVersion: 1,
     firebase: null,
+    signInProviders: ['google', 'anonymous'],
   });
   assert.equal(
     (await fetch(`${origin}/api/health`)).status,
