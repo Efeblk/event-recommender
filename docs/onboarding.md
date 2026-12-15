@@ -100,7 +100,7 @@ Read [the architecture](architecture.md) for the full request and data flow.
 | `web/components/` | UI components |
 | `web/tests/` | Unit tests (`node --test`) |
 | `web/browser-tests/` | Playwright browser tests with mocked APIs |
-| `web/evals/`, `web/fixtures/` | Agent evaluation (34 conversations) and test data |
+| `web/evals/`, `web/fixtures/` | Agent evaluation (41 conversations) and test data |
 | `web/docs/` | Details: event merging, Jev checks, Voyage retrieval, providers |
 | `collector/` | Ticket site collector ([collector guide](../collector/README.md)) |
 | `contracts/` | Shared types and JSON schemas for listings and publications |
@@ -182,7 +182,7 @@ On 2026-11-02:
 | Voyage | The embedding service for vector retrieval. |
 | BM25 | A word-matching ranking method. It is the fallback when vectors are missing. |
 | Golden set | Fixed search cases with expected results (`web/fixtures/golden-v1.json`). |
-| Agent evaluation | 34 recorded conversations that check tool calls and constraints (`npm run eval:agent`). |
+| Agent evaluation | 41 recorded conversations that check tool calls and constraints (`npm run eval:agent`). |
 | Staging | The private test deployment on Cloud Run. |
 
 ## Ask an agent to explain the project
