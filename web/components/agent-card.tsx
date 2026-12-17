@@ -1,5 +1,5 @@
 'use client';
-import { useState, type ReactNode } from 'react';
+import { memo, useState, type CSSProperties, type ReactNode } from 'react';
 import Image from 'next/image';
 import {
   ArrowUpRight, CalendarDays, CalendarPlus, CircleCheck, Drama, MapPin,
@@ -44,7 +44,35 @@ function formatDate(iso: string, language: SupportedLanguage, options: Intl.Date
   }).format(new Date(iso));
 }
 
-function formatPrice(
+const ISTANBUL_DAY = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Europe/Istanbul',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+/** "Bugün" or "Yarın" for sessions on the next two Istanbul calendar days. */
+function relativeDay(iso: string, language: SupportedLanguage, now = Date.now()) {
+  const day = ISTANBUL_DAY.format(new Date(iso));
+  if (day === ISTANBUL_DAY.format(new Date(now))) return language === 'en' ? 'Today' : 'Bugün';
+  if (day === ISTANBUL_DAY.format(new Date(now + 86_400_000))) return language === 'en' ? 'Tomorrow' : 'Yarın';
+  return null;
+}
+
+/** Provider data sometimes has district names in capitals ("BEŞİKTAŞ"). */
+function displayPlace(text: string) {
+  if (!text || text !== text.toLocaleUpperCase('tr-TR')) return text;
+  return text
+    .toLocaleLowerCase('tr-TR')
+    .replace(/(^|[\s/-])(\p{L})/gu, (_, gap: string, letter: string) => gap + letter.toLocaleUpperCase('tr-TR'));
+}
+
+function mapsUrl(card: Pick<AgentEventCard, 'venue' | 'address' | 'district'>) {
+  const query = [card.venue, card.address || card.district, 'İstanbul'].filter(Boolean).join(', ');
+  return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(query);
+}
+
+export function formatPrice(
   { price, currency, priceKind }: Pick<AgentEventCard, 'price' | 'currency' | 'priceKind'>,
   language: SupportedLanguage,
 ) {
@@ -69,6 +97,7 @@ function EventPosterImage({ src }: { src: string }) {
       alt=""
       fill
       unoptimized
+      sizes="(max-width: 720px) 100vw, 340px"
       loading="lazy"
       decoding="async"
       referrerPolicy="no-referrer"
@@ -78,21 +107,25 @@ function EventPosterImage({ src }: { src: string }) {
 }
 
 /** Renders one session from an agent tool result. */
-export function AgentCard({
+export const AgentCard = memo(function AgentCard({
   card,
   actions,
   language = 'tr',
   onAsk,
   askDisabled = false,
+  index = 0,
 }: {
   card: AgentEventCard;
   actions?: ReactNode;
   language?: SupportedLanguage;
   onAsk?: (prompt: string) => void;
   askDisabled?: boolean;
+  /** Position in the grid. Staggers the entrance animation. */
+  index?: number;
 }) {
   const english = language === 'en';
-  const date = formatDate(card.startsAt, language, { day: 'numeric', month: 'short' });
+  const date = relativeDay(card.startsAt, language)
+    ?? formatDate(card.startsAt, language, { day: 'numeric', month: 'short' });
   const time = formatDate(card.startsAt, language, { hour: '2-digit', minute: '2-digit' });
   const fullDate = formatDate(card.startsAt, language, {
     weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
@@ -100,6 +133,7 @@ export function AgentCard({
   const checked = Number.isFinite(Date.parse(card.checkedAt))
     ? formatDate(card.checkedAt, language, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
     : null;
+  const district = displayPlace(card.district);
   const isFree = card.price === 0 && card.priceKind !== 'starting_at';
   const priceClass = card.price === null ? ' is-unknown' : isFree ? ' is-free' : '';
   const offers = card.offers.length ? card.offers : [
@@ -107,11 +141,16 @@ export function AgentCard({
   ];
 
   return (
-    <article className="agent-card" data-event-id={card.id} lang={language}>
+    <article
+      className="agent-card"
+      data-event-id={card.id}
+      lang={language}
+      style={{ '--card-index': Math.min(index, 8) } as CSSProperties}
+    >
       <div className="agent-card-poster">
         <div className="agent-card-fallback" aria-hidden="true">
           <CategoryIcon category={card.category} />
-          <span>{card.district}</span>
+          <span>{district}</span>
         </div>
         {card.imageUrl && <EventPosterImage key={card.imageUrl} src={card.imageUrl} />}
         <div className="agent-card-overlays">
@@ -132,7 +171,14 @@ export function AgentCard({
         <h3>{card.title}</h3>
         <p className="agent-card-venue">
           <MapPin size={15} aria-hidden="true" />
-          <span>{card.venue}{card.district ? ' · ' + card.district : ''}</span>
+          <a
+            href={mapsUrl(card)}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={english ? 'Open in Google Maps' : 'Google Haritalar’da aç'}
+          >
+            {card.venue}{district ? ' · ' + district : ''}
+          </a>
         </p>
         <div className="agent-card-facts">
           <p className={'agent-card-price' + priceClass}>{formatPrice(card, language)}</p>
@@ -182,4 +228,4 @@ export function AgentCard({
       </div>
     </article>
   );
-}
+});

@@ -174,6 +174,83 @@ test.describe('plan assistant', () => {
     await expect(page.getByLabel('Mesajın')).toBeEnabled();
   });
 
+  test('sorts result cards by price and by date without a new request', async ({ page }) => {
+    let requests = 0;
+    await page.route('**/api/agent', (route) => {
+      requests++;
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/x-ndjson',
+        body: ndjson([
+          {
+            type: 'cards',
+            tool: 'search_events',
+            cards: [
+              { ...card, id: 'a', title: 'Pahalı Konser', price: 900, startsAt: '2026-10-03T17:00:00.000Z' },
+              { ...card, id: 'b', title: 'Fiyatsız Konser', price: null, priceKind: null, startsAt: '2026-10-01T17:00:00.000Z' },
+              { ...card, id: 'c', title: 'Ucuz Konser', price: 150, startsAt: '2026-10-02T17:00:00.000Z' },
+            ],
+          },
+          { type: 'done' },
+        ]),
+      });
+    });
+    await page.goto('/');
+    await page.getByLabel('Mesajın').fill('konser');
+    await page.getByRole('button', { name: 'Gönder' }).click();
+    const titles = page.locator('.agent-card h3');
+    await expect(titles).toHaveText(['Pahalı Konser', 'Fiyatsız Konser', 'Ucuz Konser']);
+    await page.getByRole('button', { name: 'Fiyat' }).click();
+    await expect(titles).toHaveText(['Ucuz Konser', 'Pahalı Konser', 'Fiyatsız Konser']);
+    await expect(page.getByRole('button', { name: 'Fiyat' })).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('button', { name: 'Tarih' }).click();
+    await expect(titles).toHaveText(['Fiyatsız Konser', 'Ucuz Konser', 'Pahalı Konser']);
+    expect(requests).toBe(1);
+  });
+
+  test('stops a running answer and keeps the composer usable', async ({ page }) => {
+    await page.route('**/api/agent', async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 5_000));
+      await route
+        .fulfill({ status: 200, contentType: 'application/x-ndjson', body: ndjson([{ type: 'done' }]) })
+        .catch(() => undefined);
+    });
+    await page.goto('/');
+    await page.getByLabel('Mesajın').fill('konser');
+    await page.getByRole('button', { name: 'Gönder' }).click();
+    await page.getByRole('button', { name: 'Durdur' }).click();
+    await expect(page.getByText('Yanıtı durdurdun.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Gönder' })).toBeEnabled();
+    await expect(page.getByLabel('Mesajın')).toBeEnabled();
+  });
+
+  test('retries the last message after a failure', async ({ page }) => {
+    const messages: string[] = [];
+    await page.route('**/api/agent', (route) => {
+      messages.push((route.request().postDataJSON() as { message: string }).message);
+      return messages.length === 1
+        ? route.fulfill({
+            status: 429,
+            contentType: 'application/json',
+            body: JSON.stringify({ code: 'rate_limited', error: 'x' }),
+          })
+        : route.fulfill({
+            status: 200,
+            contentType: 'application/x-ndjson',
+            body: ndjson([{ type: 'text', text: 'Tamam.' }, { type: 'done' }]),
+          });
+    });
+    await page.goto('/');
+    await page.getByLabel('Mesajın').fill('caz');
+    await page.getByRole('button', { name: 'Gönder' }).click();
+    await expect(page.getByRole('alert')).toHaveText('Çok fazla istek gönderildi. Biraz sonra yeniden dene.');
+    await page.getByRole('button', { name: 'Yeniden dene' }).click();
+    await expect(page.getByText('Tamam.', { exact: true })).toBeVisible();
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    expect(messages).toEqual(['caz', 'caz']);
+    await expect(page.locator('.agent-turn-user')).toHaveCount(1);
+  });
+
   test('a new conversation uses a new session', async ({ page }) => {
     const sessions: string[] = [];
     await page.route('**/api/agent', async (route) => {

@@ -1,9 +1,9 @@
 'use client';
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { memo, useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import {
   ArrowUp, ArrowUpRight, BookmarkCheck, CalendarPlus, CalendarRange, CircleCheck,
   CloudSun, Drama, FileText, Heart, ListChecks, LoaderCircle, Music, RotateCcw,
-  Route, Search, Ticket,
+  Route, Search, Square, Ticket, Timer,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -23,7 +23,14 @@ type Turn = {
   tools: string[];
   language: SupportedLanguage;
   error?: string;
+  /** The user stopped the answer before it finished. */
+  stopped?: boolean;
+  startedAt?: number;
+  elapsedMs?: number;
 };
+
+type CardSort = 'suggested' | 'date' | 'price';
+type FavoriteStatus = 'idle' | 'saving' | 'saved' | 'failed';
 
 const TOOL_LABELS: Record<SupportedLanguage, Record<string, string>> = {
   tr: {
@@ -137,6 +144,28 @@ const FOLLOW_UPS = {
   en: ['Cheaper options', 'Build an evening itinerary', 'Check the weather'],
 };
 
+const SORT_LABELS: Record<SupportedLanguage, Record<CardSort, string>> = {
+  tr: { suggested: 'Önerilen', date: 'Tarih', price: 'Fiyat' },
+  en: { suggested: 'Suggested', date: 'Date', price: 'Price' },
+};
+
+/** Sorts a copy of the cards. Cards without a price go last. */
+function sortCards(cards: AgentEventCard[], sort: CardSort) {
+  if (sort === 'suggested') return cards;
+  const copy = [...cards];
+  if (sort === 'date') copy.sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
+  else copy.sort((a, b) => (a.price ?? Number.POSITIVE_INFINITY) - (b.price ?? Number.POSITIVE_INFINITY));
+  return copy;
+}
+
+function formatSeconds(ms: number, language: SupportedLanguage) {
+  const seconds = ms / 1000;
+  const value = new Intl.NumberFormat(language === 'en' ? 'en-GB' : 'tr-TR', {
+    maximumFractionDigits: seconds < 10 ? 1 : 0,
+  }).format(seconds);
+  return language === 'en' ? `${value} s` : `${value} sn`;
+}
+
 const FAVORITE_LABELS = {
   tr: { saving: 'Kaydediliyor…', saved: 'Kaydedildi', failed: 'Kaydedilemedi', idle: 'Favorilere ekle' },
   en: { saving: 'Saving…', saved: 'Saved', failed: 'Could not save', idle: 'Save favorite' },
@@ -195,6 +224,50 @@ function mergeCards(existing: AgentEventCard[], added: AgentEventCard[]) {
   return [...byId.values()];
 }
 
+/** One card with its favorite button. Memoized, so streaming text does not redraw every poster. */
+const EventCardItem = memo(function EventCardItem({
+  card,
+  index,
+  language,
+  onAsk,
+  askDisabled,
+  canFavorite,
+  favoriteStatus,
+  onFavorite,
+}: {
+  card: AgentEventCard;
+  index: number;
+  language: SupportedLanguage;
+  onAsk: (prompt: string) => void;
+  askDisabled: boolean;
+  canFavorite: boolean;
+  favoriteStatus: FavoriteStatus;
+  onFavorite: (eventId: string) => void;
+}) {
+  return (
+    <AgentCard
+      card={card}
+      index={index}
+      language={language}
+      onAsk={onAsk}
+      askDisabled={askDisabled}
+      actions={
+        canFavorite && (
+          <button
+            className={'quiet-button favorite-button' + (favoriteStatus === 'saved' ? ' is-saved' : '')}
+            type="button"
+            disabled={favoriteStatus === 'saving' || favoriteStatus === 'saved'}
+            onClick={() => onFavorite(card.id)}
+          >
+            <Heart size={15} aria-hidden="true" />
+            {FAVORITE_LABELS[language][favoriteStatus]}
+          </button>
+        )
+      }
+    />
+  );
+});
+
 export default function PlanAssistant() {
   const hydrated = useSyncExternalStore(
     () => () => {},
@@ -205,9 +278,13 @@ export default function PlanAssistant() {
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [lastFailed, setLastFailed] = useState('');
   const [favorites, setFavorites] = useState<
     Record<string, 'saving' | 'saved' | 'failed'>
   >({});
+  const [sorts, setSorts] = useState<Record<string, CardSort>>({});
+  const [now, setNow] = useState(() => Date.now());
+  const abort = useRef<AbortController | null>(null);
   const auth = useAuth();
   const catalog = useCatalogSummary();
   const composer = useRef<HTMLTextAreaElement>(null);
@@ -220,10 +297,30 @@ export default function PlanAssistant() {
     if (turnCount) latestUserTurn.current?.scrollIntoView({ block: 'start' });
   }, [turnCount]);
 
-  function fillComposer(prompt: string) {
+  // A one-second clock for the "thinking" timer. It runs only during a turn.
+  useEffect(() => {
+    if (!busy) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [busy]);
+
+  // "/" focuses the composer from anywhere on the page.
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
+      event.preventDefault();
+      composer.current?.focus();
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const fillComposer = useCallback((prompt: string) => {
     setMessage(prompt.slice(0, MAX_MESSAGE_CHARS));
     composer.current?.focus({ preventScroll: true });
-  }
+  }, []);
 
   function update(id: string, change: (turn: Turn) => Turn) {
     setTurns((current) =>
@@ -235,6 +332,12 @@ export default function PlanAssistant() {
     newSessionId();
     setTurns([]);
     setError('');
+    setLastFailed('');
+    setSorts({});
+  }
+
+  function stop() {
+    abort.current?.abort();
   }
 
   async function send(text = message) {
@@ -242,6 +345,9 @@ export default function PlanAssistant() {
     if (!hydrated || !trimmed || busy) return;
     const answerId = crypto.randomUUID();
     const language = detectMessageLanguage(trimmed);
+    const startedAt = Date.now();
+    const controller = new AbortController();
+    abort.current = controller;
     setTurns((current) => [
       ...current,
       {
@@ -259,10 +365,13 @@ export default function PlanAssistant() {
         cards: [],
         tools: [],
         language,
+        startedAt,
       },
     ]);
     setMessage('');
     setError('');
+    setLastFailed('');
+    setNow(startedAt);
     setBusy(true);
     try {
       const response = await fetch('/api/agent', {
@@ -275,6 +384,7 @@ export default function PlanAssistant() {
           sessionId: currentSessionId(),
           message: trimmed,
         }),
+        signal: controller.signal,
       });
       if (!response.ok || !response.body) {
         const body = (await response.json().catch(() => null)) as {
@@ -304,19 +414,36 @@ export default function PlanAssistant() {
             error: 'Yanıt tamamlanamadı. Yeniden dene.',
           }));
       });
+      update(answerId, (turn) => ({ ...turn, elapsedMs: Date.now() - startedAt }));
     } catch (failure) {
-      setTurns((current) => current.filter((turn) => turn.id !== answerId));
-      setError(
-        failure instanceof Error
-          ? failure.message
-          : 'Asistan şu anda yanıt veremiyor.',
-      );
+      if (controller.signal.aborted) {
+        update(answerId, (turn) => ({ ...turn, stopped: true, elapsedMs: Date.now() - startedAt }));
+      } else {
+        setTurns((current) => current.filter((turn) => turn.id !== answerId));
+        setLastFailed(trimmed);
+        setError(
+          failure instanceof Error && !(failure instanceof TypeError)
+            ? failure.message
+            : 'Asistan şu anda yanıt veremiyor.',
+        );
+      }
     } finally {
+      if (abort.current === controller) abort.current = null;
       setBusy(false);
     }
   }
 
-  async function favorite(eventId: string) {
+  function retry() {
+    const text = lastFailed;
+    setTurns((current) => {
+      // Remove the failed user turn; send() adds it again.
+      const last = current.at(-1);
+      return last?.role === 'user' && last.text === text ? current.slice(0, -1) : current;
+    });
+    void send(text);
+  }
+
+  const favorite = useCallback(async (eventId: string) => {
     setFavorites((current) => ({ ...current, [eventId]: 'saving' }));
     try {
       const response = await fetch('/api/me/favorites', {
@@ -334,7 +461,7 @@ export default function PlanAssistant() {
     } catch {
       setFavorites((current) => ({ ...current, [eventId]: 'failed' }));
     }
-  }
+  }, []);
 
   return (
     <div className="site-shell">
@@ -346,10 +473,10 @@ export default function PlanAssistant() {
         >
           {!turnCount && (
             <p className="agent-kicker">
-              <span aria-hidden="true">✳</span> {catalogKicker(catalog)}
+              <span className="live-dot" aria-hidden="true" /> {catalogKicker(catalog)}
             </p>
           )}
-          <h1 id="agent-title">Plan asistanı</h1>
+          <h1 id="agent-title">Plan <em>asistanı</em></h1>
           {!turnCount && (
             <>
               <p className="agent-description">
@@ -367,8 +494,8 @@ export default function PlanAssistant() {
               <div className="starter-section">
                 <h2>Bir örnekle başla</h2>
                 <ul className="starter-prompts">
-                  {STARTERS.map(({ label, prompt, icon: Icon, language }) => (
-                    <li key={prompt}>
+                  {STARTERS.map(({ label, prompt, icon: Icon, language }, index) => (
+                    <li key={prompt} style={{ '--card-index': index } as CSSProperties}>
                       <button
                         type="button"
                         className="starter-prompt"
@@ -376,7 +503,7 @@ export default function PlanAssistant() {
                         onClick={() => fillComposer(prompt)}
                       >
                         <span className="starter-tag">
-                          <Icon size={16} aria-hidden="true" /> {label}
+                          <span className="starter-icon"><Icon size={16} aria-hidden="true" /></span> {label}
                           <ArrowUpRight className="starter-arrow" size={16} aria-hidden="true" />
                         </span>
                         <span className="starter-text" lang={language}>{prompt}</span>
@@ -408,13 +535,16 @@ export default function PlanAssistant() {
               const active = latest && busy && !turn.error;
               const thinking = active && !turn.text;
               const english = turn.language === 'en';
+              const sort = sorts[turn.id] ?? 'suggested';
+              const cards = sortCards(turn.cards, sort);
+              const elapsed = turn.elapsedMs ?? (active && turn.startedAt ? Math.max(0, now - turn.startedAt) : null);
 
               return (
                 <div key={turn.id} className="agent-turn agent-turn-assistant" lang={turn.language}>
                   <div className="agent-reply">
-                    <span className="agent-avatar" aria-hidden="true">✳</span>
+                    <span className={active ? 'agent-avatar is-active' : 'agent-avatar'} aria-hidden="true">✳</span>
                     <div className="agent-reply-content">
-                      {turn.tools.length > 0 && (
+                      {(turn.tools.length > 0 || turn.elapsedMs !== undefined) && (
                         <div className="agent-tools">
                           {turn.tools.map((tool, toolIndex) => {
                             const Icon = TOOL_ICONS[tool] ?? FileText;
@@ -425,10 +555,16 @@ export default function PlanAssistant() {
                                 {TOOL_LABELS[turn.language][tool] ?? tool}
                                 {running
                                   ? <LoaderCircle className="spin" size={13} aria-hidden="true" />
-                                  : !turn.error && <CircleCheck size={13} aria-hidden="true" />}
+                                  : !turn.error && !turn.stopped && <CircleCheck size={13} aria-hidden="true" />}
                               </span>
                             );
                           })}
+                          {turn.elapsedMs !== undefined && (
+                            <span className="agent-duration" title={english ? 'Answer time' : 'Yanıt süresi'}>
+                              <Timer size={13} aria-hidden="true" />
+                              {formatSeconds(turn.elapsedMs, turn.language)}
+                            </span>
+                          )}
                         </div>
                       )}
                       {turn.text && <AssistantMarkdown text={turn.text} />}
@@ -436,7 +572,13 @@ export default function PlanAssistant() {
                         <p className="agent-pending">
                           <span className="thinking-dot" aria-hidden="true" />
                           {english ? 'Thinking…' : 'Düşünüyor…'}
+                          {elapsed !== null && elapsed >= 2000 && (
+                            <span className="agent-pending-time">{formatSeconds(Math.floor(elapsed / 1000) * 1000, turn.language)}</span>
+                          )}
                         </p>
+                      )}
+                      {turn.stopped && (
+                        <p className="agent-stopped">{english ? 'You stopped this answer.' : 'Yanıtı durdurdun.'}</p>
                       )}
                       {turn.error && <p className="error-banner" role="alert">{turn.error}</p>}
                     </div>
@@ -445,44 +587,50 @@ export default function PlanAssistant() {
                     <div className="agent-cards" aria-hidden="true">
                       <div className="agent-card-skeleton"><div /><span /><span /></div>
                       <div className="agent-card-skeleton"><div /><span /><span /></div>
+                      <div className="agent-card-skeleton"><div /><span /><span /></div>
                     </div>
                   )}
                   {turn.cards.length > 0 && (
                     <>
-                      <p className="agent-card-summary">
-                        <Ticket size={16} aria-hidden="true" />
-                        <strong>
-                          {turn.cards.length} {english ? (turn.cards.length === 1 ? 'event' : 'events') : 'etkinlik'}
-                        </strong>
-                        <span aria-hidden="true">·</span>
-                        {english ? 'From ticket records' : 'Bilet kayıtlarından'}
-                      </p>
+                      <div className="agent-card-summary">
+                        <p>
+                          <Ticket size={16} aria-hidden="true" />
+                          <strong>
+                            {turn.cards.length} {english ? (turn.cards.length === 1 ? 'event' : 'events') : 'etkinlik'}
+                          </strong>
+                          <span aria-hidden="true">·</span>
+                          {english ? 'From ticket records' : 'Bilet kayıtlarından'}
+                        </p>
+                        {turn.cards.length > 2 && (
+                          <fieldset className="card-sort">
+                            <legend className="sr-only">{english ? 'Sort events' : 'Etkinlikleri sırala'}</legend>
+                            {(Object.keys(SORT_LABELS.tr) as CardSort[]).map((key) => (
+                              <button
+                                key={key}
+                                type="button"
+                                aria-pressed={sort === key}
+                                onClick={() => setSorts((current) => ({ ...current, [turn.id]: key }))}
+                              >
+                                {SORT_LABELS[turn.language][key]}
+                              </button>
+                            ))}
+                          </fieldset>
+                        )}
+                      </div>
                       <div className="agent-cards">
-                        {turn.cards.map((card) => {
-                          const favoriteStatus = favorites[card.id] ?? 'idle';
-                          return (
-                            <AgentCard
-                              key={card.id}
-                              card={card}
-                              language={turn.language}
-                              onAsk={fillComposer}
-                              askDisabled={controlsDisabled}
-                              actions={
-                                auth.status === 'signed_in' && (
-                                  <button
-                                    className={'quiet-button favorite-button' + (favoriteStatus === 'saved' ? ' is-saved' : '')}
-                                    type="button"
-                                    disabled={favoriteStatus === 'saving' || favoriteStatus === 'saved'}
-                                    onClick={() => void favorite(card.id)}
-                                  >
-                                    <Heart size={15} aria-hidden="true" />
-                                    {FAVORITE_LABELS[turn.language][favoriteStatus]}
-                                  </button>
-                                )
-                              }
-                            />
-                          );
-                        })}
+                        {cards.map((card, cardIndex) => (
+                          <EventCardItem
+                            key={card.id}
+                            card={card}
+                            index={cardIndex}
+                            language={turn.language}
+                            onAsk={fillComposer}
+                            askDisabled={controlsDisabled}
+                            canFavorite={auth.status === 'signed_in'}
+                            favoriteStatus={favorites[card.id] ?? 'idle'}
+                            onFavorite={favorite}
+                          />
+                        ))}
                       </div>
                       {latest && !busy && !turn.error && (
                         <ul className="follow-up-prompts" aria-label={english ? 'Follow-up prompts' : 'Devam önerileri'}>
@@ -503,12 +651,19 @@ export default function PlanAssistant() {
           </section>
         )}
         {error && (
-          <div className="error-banner" role="alert">
-            {error}
+          <div className="error-row">
+            <p className="error-banner" role="alert">
+              {error}
+            </p>
+            {lastFailed && !busy && (
+              <button className="quiet-button" type="button" onClick={retry}>
+                <RotateCcw size={14} aria-hidden="true" /> Yeniden dene
+              </button>
+            )}
           </div>
         )}
         <form
-          className="agent-form"
+          className={busy ? 'agent-form is-busy' : 'agent-form'}
           onSubmit={(e) => {
             e.preventDefault();
             void send();
@@ -539,7 +694,10 @@ export default function PlanAssistant() {
           />
           <div className="chat-actions">
             <div className="composer-hints">
-              <p id="composer-hint">Enter ile gönder · Shift+Enter yeni satır · Google Gemini</p>
+              <p id="composer-hint">
+                <kbd>Enter</kbd> gönder · <kbd>Shift</kbd>+<kbd>Enter</kbd> yeni satır · <kbd>/</kbd> yaz
+                <span className="composer-model"> · Google Gemini + ADK</span>
+              </p>
               {message.length >= 700 && (
                 <span className="composer-count">{message.length} / {MAX_MESSAGE_CHARS} karakter</span>
               )}
@@ -556,15 +714,28 @@ export default function PlanAssistant() {
               >
                 <RotateCcw aria-hidden="true" />
               </Button>
-              <Button
-                type="submit"
-                size="icon"
-                disabled={controlsDisabled}
-                aria-label="Gönder"
-                title="Gönder"
-              >
-                {busy ? <LoaderCircle className="spin" aria-hidden="true" /> : <ArrowUp aria-hidden="true" />}
-              </Button>
+              {busy ? (
+                <Button
+                  type="button"
+                  size="icon"
+                  className="stop-button"
+                  onClick={stop}
+                  aria-label="Durdur"
+                  title="Durdur"
+                >
+                  <Square aria-hidden="true" />
+                </Button>
+              ) : (
+                <Button
+                  type="submit"
+                  size="icon"
+                  disabled={controlsDisabled}
+                  aria-label="Gönder"
+                  title="Gönder"
+                >
+                  <ArrowUp aria-hidden="true" />
+                </Button>
+              )}
             </div>
           </div>
         </form>
