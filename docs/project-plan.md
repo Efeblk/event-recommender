@@ -360,3 +360,10 @@ and English, plan an evening and save it. The final demo runs on that URL.
   date labels and memoized cards. Fonts load with a `<link>` instead of a CSS
   `@import`. No agent or search changes. Local checks: 888/888 web tests,
   typecheck, lint, Node build and 34/34 browser tests.
+- 2026-12-17: PR #57 (`49246f4`) merged and deployed to Vercel production
+  (`dpl_5x86nYAyY5n79jM4iRfUkdTuiMoQ`). All 10 CI checks passed on
+  `ad51cf1`. Before the deploy, `build:vercel` and the Vercel smoke check
+  passed. Live checks: `/` (200) serves the new Plan assistant UI, `/plan`
+  redirects (`307`), `/saved` returns `200`, and `/api/health` reports
+  `ready` with 2441 stored and 2173 eligible sessions. No live Gemini request
+  was sent.
