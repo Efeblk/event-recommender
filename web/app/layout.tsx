@@ -33,6 +33,14 @@ export default function RootLayout({
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        {/* A <link> starts the font CSS download with the page, not after globals.css (no @import chain).
+            The root layout covers every page, so the pages-router font rule does not apply. */}
+        {/* oxlint-disable-next-line next/no-page-custom-font */}
+        <link
+          rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..600;1,6..72,400..600&family=Plus+Jakarta+Sans:wght@400..700&display=swap"
+        />
+        <meta name="theme-color" content="#f5f3eb" />
       </head>
       <body>{children}</body>
     </html>

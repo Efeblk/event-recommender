@@ -353,3 +353,10 @@ and English, plan an evening and save it. The final demo runs on that URL.
   an English line, and four new starter prompts with all hard conditions.
   Live `/` serves the new text. `/api/health` reports `ready`, 2441 stored
   and 2294 eligible sessions.
+- 2026-12-17: PR #57 polishes the Plan assistant for the final presentation.
+  New: a stop button that aborts the agent request, a retry button after
+  errors, the answer time next to the tool steps, client-side card sorting
+  (suggested, date, price), Google Maps links for venues, "Bugün"/"Yarın"
+  date labels and memoized cards. Fonts load with a `<link>` instead of a CSS
+  `@import`. No agent or search changes. Local checks: 888/888 web tests,
+  typecheck, lint, Node build and 34/34 browser tests.
