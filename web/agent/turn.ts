@@ -39,13 +39,14 @@ export function validateAgentTurn(value: unknown): AgentTurnInput {
 
 /** Collects cards that tools show during one turn. */
 export class CardSink {
-  private pending: AgentEventCard[] = [];
-  show = (cards: AgentEventCard[]) => {
-    this.pending.push(...cards);
+  // ADK can return several tool responses together. Keep their cards separate.
+  private pending = new Map<string, AgentEventCard[]>();
+  show = (tool: string, cards: AgentEventCard[]) => {
+    this.pending.set(tool, [...(this.pending.get(tool) ?? []), ...cards]);
   };
-  drain() {
-    const cards = this.pending;
-    this.pending = [];
+  drain(tool: string) {
+    const cards = this.pending.get(tool) ?? [];
+    this.pending.delete(tool);
     return cards;
   }
 }
@@ -81,8 +82,9 @@ export async function* runAgentTurn(options: {
     for (const call of getFunctionCalls(event))
       if (call.name) yield { type: 'tool', name: call.name };
     for (const response of getFunctionResponses(event)) {
-      const cards = sink.drain();
-      if (cards.length) yield { type: 'cards', tool: response.name ?? 'tool', cards };
+      const tool = response.name ?? 'tool';
+      const cards = sink.drain(tool);
+      if (cards.length) yield { type: 'cards', tool, cards };
     }
     if (event.partial || event.author === 'user') continue;
     const text = (event.content?.parts ?? [])

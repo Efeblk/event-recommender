@@ -183,6 +183,30 @@ await test('each turn gives the model a deterministic language directive', async
   assert.match(JSON.stringify(model.requests[0]), /Reply only in English/);
 });
 
+await test('parallel tool responses keep plan cards separate from detail cards', async () => {
+  const model = new ScriptedLlm([
+    () => ({ content: { role: 'model', parts: [
+      ...call('get_event_details', { ids: ['a'] })().content.parts,
+      ...call('plan_outing', { eventIds: ['b', 'c'] })().content.parts,
+    ] } }),
+    say('Done.'),
+  ]);
+  const events = await collect(agentTurnStream({
+    input: { sessionId: 'session-parallel', message: 'Plan an outing' },
+    userId: null,
+    model,
+    sessionService: new InMemorySessionService(),
+    tools: {
+      search: async () => assert.fail(),
+      lookup: async (ids) => ids.map((id) => ({ ...event, id })),
+    },
+  }));
+  const cards = events.filter((item) => item.type === 'cards');
+  assert.deepEqual(cards.map(({ tool, cards }) => [tool, cards.map((card) => card.id)]), [
+    ['get_event_details', ['a']], ['plan_outing', ['b', 'c']],
+  ]);
+});
+
 await test('one agent turn searches the real pipeline and shows cards only from tools', async () => {
   const model = new ScriptedLlm([
     call('search_events', { request: 'Cumartesi 800 TL altında konser' }),

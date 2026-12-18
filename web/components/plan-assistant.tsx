@@ -8,6 +8,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { AgentCard } from '@/components/agent-card';
+import { EventMap } from '@/components/event-map';
 import { AssistantMarkdown } from '@/components/assistant-markdown';
 import { SiteHeader } from '@/components/site-header';
 import { Forecast, IstanbulWeather } from '@/components/forecast';
@@ -22,6 +23,8 @@ type Turn = {
   role: 'user' | 'assistant';
   text: string;
   cards: AgentEventCard[];
+  featuredId?: string;
+  plannedIds?: Set<string>;
   tools: string[];
   forecasts?: DayForecast[];
   language: SupportedLanguage;
@@ -256,6 +259,8 @@ function mergeCards(existing: AgentEventCard[], added: AgentEventCard[]) {
 /** One card with its favorite button. Memoized, so streaming text does not redraw every poster. */
 const EventCardItem = memo(function EventCardItem({
   card,
+  emphasis,
+  mapSelected,
   index,
   language,
   onAsk,
@@ -265,6 +270,8 @@ const EventCardItem = memo(function EventCardItem({
   onFavorite,
 }: {
   card: AgentEventCard;
+  emphasis?: 'planned' | 'featured';
+  mapSelected: boolean;
   index: number;
   language: SupportedLanguage;
   onAsk: (prompt: string) => void;
@@ -276,6 +283,8 @@ const EventCardItem = memo(function EventCardItem({
   return (
     <AgentCard
       card={card}
+      emphasis={emphasis}
+      mapSelected={mapSelected}
       index={index}
       language={language}
       onAsk={onAsk}
@@ -436,6 +445,10 @@ export default function PlanAssistant() {
           update(answerId, (turn) => ({
             ...turn,
             cards: mergeCards(turn.cards, event.cards),
+            featuredId: turn.featuredId ?? (event.tool === 'search_events' ? event.cards[0]?.id : undefined),
+            plannedIds: event.tool === 'plan_outing'
+              ? new Set(event.cards.map((card) => card.id))
+              : turn.plannedIds,
           }));
         else if (event.type === 'done' && event.forecasts?.length)
           update(answerId, (turn) => ({ ...turn, forecasts: event.forecasts }));
@@ -661,11 +674,14 @@ export default function PlanAssistant() {
                           </fieldset>
                         )}
                       </div>
-                      <div className="agent-cards">
-                        {cards.map((card, cardIndex) => (
+                      <EventMap cards={turn.cards} language={turn.language}>
+                        {(selectedId) => cards.map((card, cardIndex) => (
                           <EventCardItem
                             key={card.id}
                             card={card}
+                            mapSelected={selectedId === card.id}
+                            emphasis={turn.plannedIds?.has(card.id) ? 'planned'
+                              : turn.featuredId === card.id ? 'featured' : undefined}
                             index={cardIndex}
                             language={turn.language}
                             onAsk={fillComposer}
@@ -675,7 +691,7 @@ export default function PlanAssistant() {
                             onFavorite={favorite}
                           />
                         ))}
-                      </div>
+                      </EventMap>
                       {latest && !busy && !turn.error && (
                         <ul className="follow-up-prompts" aria-label={english ? 'Follow-up prompts' : 'Devam önerileri'}>
                           {FOLLOW_UPS[turn.language].map((prompt) => (
@@ -708,6 +724,7 @@ export default function PlanAssistant() {
         )}
         <form
           className={busy ? 'agent-form is-busy' : 'agent-form'}
+          aria-busy={busy}
           onSubmit={(e) => {
             e.preventDefault();
             void send();

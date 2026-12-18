@@ -273,12 +273,105 @@ test.describe('plan assistant', () => {
     await page.getByRole('button', { name: 'Gönder' }).click();
     const titles = page.locator('.agent-card h3');
     await expect(titles).toHaveText(['Pahalı Konser', 'Fiyatsız Konser', 'Ucuz Konser']);
-    await page.getByRole('button', { name: 'Fiyat' }).click();
+    const priceSort = page.getByRole('button', { name: 'Fiyat', exact: true });
+    await priceSort.click();
     await expect(titles).toHaveText(['Ucuz Konser', 'Pahalı Konser', 'Fiyatsız Konser']);
-    await expect(page.getByRole('button', { name: 'Fiyat' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(priceSort).toHaveAttribute('aria-pressed', 'true');
     await page.getByRole('button', { name: 'Tarih' }).click();
     await expect(titles).toHaveText(['Fiyatsız Konser', 'Ucuz Konser', 'Pahalı Konser']);
     expect(requests).toBe(1);
+  });
+
+  test('keeps the original suggestion, plan and free cues when sorting', async ({ page }) => {
+    const planned = { ...card, id: 'second', price: 50 };
+    const other = { ...card, id: 'third', price: 0, priceKind: 'starting_at' };
+    await page.route('**/api/agent', (route) => route.fulfill({
+      contentType: 'application/x-ndjson',
+      body: ndjson([
+        { type: 'cards', tool: 'search_events', cards: [card, planned, other, { ...card, id: 'free', price: 0 }] },
+        { type: 'cards', tool: 'plan_outing', cards: [planned, { ...card, id: 'fourth' }] },
+        { type: 'cards', tool: 'get_event_details', cards: [planned] },
+        { type: 'done' },
+      ]),
+    }));
+    await page.goto('/');
+    await page.getByLabel('Mesajın').fill('konser');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('article')).toHaveCount(5);
+    await page.getByRole('button', { name: 'Fiyat', exact: true }).click();
+    const green = 'rgb(225, 241, 228)';
+    const featured = page.locator('[data-event-id="event-1"]');
+    await expect(featured).toContainText('Öne çıkan');
+    await expect(featured).toHaveCSS('background-color', green);
+    for (const id of ['second', 'fourth']) {
+      const item = page.locator('[data-event-id="' + id + '"]');
+      await expect(item).toContainText('Planda');
+      await expect(item).toHaveCSS('background-color', green);
+    }
+    await expect(page.locator('[data-event-id="free"]')).toHaveCSS('background-color', green);
+    await expect(page.locator('[data-event-id="third"]')).not.toHaveCSS('background-color', green);
+  });
+
+  test('omits the map when only text and venue names mention a district', async ({ page }) => {
+    await page.route('**/api/agent', (route) => route.fulfill({
+      contentType: 'application/x-ndjson',
+      body: ndjson([
+        { type: 'text', text: 'Kadıköy' },
+        { type: 'cards', tool: 'get_event_details', cards: [
+          { ...card, venue: 'Kadıköy Sahne', district: 'İstanbul Anadolu', address: '' },
+        ] },
+        { type: 'done' },
+      ]),
+    }));
+    await page.goto('/');
+    await page.getByLabel('Mesajın').fill('Show me a jazz concert');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('article')).toBeVisible();
+    await expect(page.locator('.event-map, .agent-card-cue')).toHaveCount(0);
+  });
+
+  test('maps only supported districts and links pins to the cards in this turn', async ({ page }) => {
+    const other = { ...card, id: 'second', title: 'Rock', district: '', address: '34340 Beşiktaş/İstanbul' };
+    const unknown = { ...card, id: 'unknown', district: 'İstanbul Avrupa', address: '' };
+    await page.route('**/api/agent', (route) => route.fulfill({
+      contentType: 'application/x-ndjson',
+      body: ndjson([
+        { type: 'cards', tool: 'search_events', cards: [
+          card, other, { ...other, id: 'third', title: 'Folk', price: 0 }, unknown,
+        ] },
+        { type: 'done' },
+      ]),
+    }));
+    await page.goto('/');
+    await page.getByLabel('Mesajın').fill('konser');
+    await page.keyboard.press('Enter');
+    const map = page.locator('.event-map');
+    await expect(map.locator('.map-canvas > svg')).toBeVisible();
+    await expect(map.locator('.map-pin')).toHaveCount(2);
+    const pin = map.getByRole('button', { name: 'Beşiktaş · 2 etkinlik' });
+    await pin.focus();
+    await expect(pin).toHaveAttribute('aria-pressed', 'true');
+    const info = map.locator('.map-info');
+    await expect(info.locator('li')).toHaveCount(2);
+    await expect(info).toContainText('Rock');
+    await expect(info).toContainText('Sahne İstanbul');
+    await expect(info).toContainText('20:00');
+    await expect(info).toContainText('Ücretsiz');
+    await expect(info.getByRole('link').first()).toHaveAttribute('href',
+      'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent('Sahne İstanbul, 34340 Beşiktaş/İstanbul, İstanbul'));
+    await pin.click();
+    const selected = page.locator('[data-event-id="second"]');
+    await expect(selected).toHaveAttribute('data-map-selected', 'true');
+    await expect(selected).toBeInViewport();
+    await info.getByRole('button', { name: 'Folk' }).click();
+    await expect(page.locator('[data-event-id="third"]')).toHaveAttribute('data-map-selected', 'true');
+    await page.locator('[data-event-id="event-1"] .ticket-link').focus();
+    await expect(map.getByRole('button', { name: /Kadıköy/ })).toHaveAttribute('data-hovered', 'true');
+    await map.locator('summary').click();
+    await expect(info).toBeHidden();
+    await map.locator('summary').click();
+    await expect(info).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
 
   test('stops a running answer and keeps the composer usable', async ({ page }) => {
@@ -291,7 +384,20 @@ test.describe('plan assistant', () => {
     await page.goto('/');
     await page.getByLabel('Mesajın').fill('konser');
     await page.getByRole('button', { name: 'Gönder' }).click();
+    const shell = page.locator('.agent-form');
+    const ring = (property: string) => shell.evaluate((form, name) =>
+      getComputedStyle(form, '::after').getPropertyValue(name), property);
+    await expect(shell).toHaveAttribute('aria-busy', 'true');
+    await expect.poll(() => ring('animation-name')).toBe('composer-light');
+    expect(await ring('animation-play-state')).toBe('running');
+    await expect.poll(() => ring('opacity')).toBe('1');
+    expect(await ring('background-image')).toContain('conic-gradient');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect.poll(() => ring('animation-name')).toBe('none');
+    expect(await ring('background-color')).toBe('rgb(33, 113, 97)');
     await page.getByRole('button', { name: 'Durdur' }).click();
+    await expect(shell).toHaveAttribute('aria-busy', 'false');
+    await expect.poll(() => ring('opacity')).toBe('0');
     await expect(page.getByText('Yanıtı durdurdun.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Gönder' })).toBeEnabled();
     await expect(page.getByLabel('Mesajın')).toBeEnabled();
