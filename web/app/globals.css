@@ -15,6 +15,7 @@
   --display: 'Newsreader', Georgia, serif;
   --body: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --shadow: 0 12px 34px #1e342a0d, 0 2px 6px #1e342a08;
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
   --page-gutter: clamp(1rem, 4vw, 2.5rem);
 }
 
@@ -166,27 +167,72 @@ button:focus-visible {
   letter-spacing: -0.045em;
 }
 
-.agent-hero > * { animation: rise 520ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
-.agent-hero > :nth-child(2) { animation-delay: 60ms; }
-.agent-hero > :nth-child(3) { animation-delay: 120ms; }
-.agent-hero > :nth-child(4) { animation-delay: 160ms; }
-.agent-hero > :nth-child(5) { animation-delay: 200ms; }
-.agent-hero > :nth-child(6) { animation-delay: 240ms; }
-.starter-prompts > li { animation: rise 520ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards; animation-delay: calc(280ms + var(--card-index, 0) * 60ms); }
+.agent-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 39%;
+  column-gap: 3%;
+  align-items: center;
+}
+.agent-hero > * { grid-column: 1; }
+.agent-hero > :not(.starter-section), .starter-section h2, .starter-prompts > li {
+  animation: rise 440ms var(--ease-out) backwards;
+}
+.agent-hero h1 { animation-delay: 45ms; }
+.agent-hero .agent-description, .agent-hero .hero-landscape { animation-delay: 90ms; }
+.agent-hero .agent-description-en { animation-delay: 120ms; }
+.agent-hero .agent-capabilities { animation-delay: 150ms; }
+.agent-hero .starter-section h2 { animation-delay: 180ms; }
+.starter-prompts > li { animation-delay: calc(210ms + var(--card-index, 0) * 45ms); }
 
-.agent-hero { text-align: center; }
+.hero-landscape {
+  grid-column: 2;
+  grid-row: 1 / 6;
+  align-self: stretch;
+  min-height: 15rem;
+  border-radius: 1.4rem;
+  background: #f7e4ca url('/istanbul.svg') center bottom / cover no-repeat;
+  box-shadow: inset 0 0 0 1px #78462414;
+}
+.forecast {
+  display: grid;
+  gap: 0.35rem;
+  padding: 1.3rem;
+  font-size: 0.8rem;
+  font-weight: 650;
+  animation: rise 300ms var(--ease-out) backwards;
+}
+.forecast time { font-size: 0.72rem; letter-spacing: 0.045em; }
+.forecast-reading, .forecast-note { display: flex; align-items: center; flex-wrap: wrap; gap: 0.55rem; }
+.forecast-reading strong {
+  font: 550 2rem/1.25 var(--display);
+  letter-spacing: -0.04em;
+  white-space: nowrap;
+}
+.forecast-note { gap: 0.15rem 0.65rem; font-weight: 550; }
+.istanbul-weather .forecast-note { flex-direction: column; align-items: start; }
+.forecast a {
+  width: fit-content;
+  color: #4e5643;
+  font-size: 0.68rem;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.agent-reply .forecast {
+  width: fit-content;
+  padding: 0.8rem 1rem;
+  background: #f8ead4;
+  border-inline-start: 3px solid var(--terracotta);
+  border-radius: 0.25rem 1rem 1rem 0.25rem;
+}
+.agent-reply .forecast-reading strong { font-size: 1.45rem; }
 
 .agent-kicker {
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  padding: 0.42rem 0.8rem;
   margin: 0 0 1rem;
-  background: var(--ivory);
   color: var(--green);
-  font-size: 0.69rem;
+  font-size: 0.73rem;
   font-weight: 700;
   letter-spacing: 0.045em;
 }
@@ -204,21 +250,22 @@ button:focus-visible {
   inset: 0;
   border-radius: 50%;
   background: inherit;
-  animation: ping 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
+  animation: ping 3s ease-out infinite;
   content: '';
 }
 
 .agent-description {
-  max-width: 37rem;
-  margin: 0.65rem auto 0;
-  color: var(--muted);
+  max-width: 34rem;
+  text-wrap: balance;
+  margin: 0.65rem 0 0;
+  color: var(--ink);
   font-size: clamp(0.86rem, 2vw, 1rem);
   line-height: 1.65;
 }
 
 .agent-description-en {
   max-width: 37rem;
-  margin: 0.25rem auto 0;
+  margin: 0.25rem 0 0;
   color: var(--muted);
   font-size: clamp(0.78rem, 1.8vw, 0.88rem);
   font-style: italic;
@@ -228,7 +275,7 @@ button:focus-visible {
 .agent-capabilities {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
+  justify-content: start;
   gap: 0.45rem;
   margin-top: 1rem;
 }
@@ -247,11 +294,15 @@ button:focus-visible {
   font-weight: 650;
 }
 
-.starter-section { margin-top: clamp(1.25rem, 3.5vw, 2.8rem); text-align: start; }
+.starter-section { grid-column: 1 / -1; margin-top: clamp(1.25rem, 3.5vw, 2.8rem); text-align: start; }
 .starter-section h2 {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
   margin-bottom: 0.65rem;
   font: italic 500 clamp(1.3rem, 2.3vw, 1.7rem)/1.2 var(--display);
 }
+.starter-section h2::after { flex: 1; height: 1px; background: var(--line); content: ''; }
 
 .starter-prompts {
   display: grid;
@@ -279,6 +330,7 @@ button:focus-visible {
   transition: background-color 150ms ease, border-color 150ms ease, transform 150ms ease;
 }
 
+.starter-prompt[data-selected],
 .starter-prompt:not(:disabled):hover,
 .ticket-link:hover,
 .quiet-button:not(:disabled):hover {
@@ -310,11 +362,12 @@ button:focus-visible {
   transition: background-color 150ms ease, color 150ms ease;
 }
 
+.starter-prompt[data-selected] .starter-icon,
 .starter-prompt:not(:disabled):hover .starter-icon { background: var(--green); color: var(--ivory); }
 .starter-prompt:not(:disabled):hover .starter-arrow { color: var(--terracotta); transform: translate(2px, -2px); }
 .starter-arrow { transition: transform 150ms ease, color 150ms ease; }
 .starter-arrow { margin-inline-start: auto; color: var(--muted); }
-.starter-text { font-size: 0.85rem; font-weight: 550; line-height: 1.55; }
+.starter-text { font-size: 0.85rem; font-weight: 550; line-height: 1.55; text-wrap: pretty; }
 
 .agent-intro-compact {
   border-bottom: 1px solid var(--line);
@@ -323,7 +376,7 @@ button:focus-visible {
 
 .agent-intro-compact h1 { font-size: clamp(1.85rem, 4vw, 2.65rem); letter-spacing: -0.045em; }
 .agent-thread { display: grid; gap: clamp(1.2rem, 3vw, 2.25rem); }
-.agent-turn { min-width: 0; }
+.agent-turn { min-width: 0; animation: rise 280ms var(--ease-out) backwards; }
 .agent-turn-user {
   justify-self: end;
   max-width: min(90%, 40rem);
@@ -335,7 +388,7 @@ button:focus-visible {
   scroll-margin-top: 8rem;
 }
 
-.agent-turn-assistant { display: grid; gap: 0.8rem; }
+.agent-turn-assistant { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.8rem; }
 .agent-reply {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -354,6 +407,23 @@ button:focus-visible {
 }
 
 .agent-reply-content { display: grid; gap: 0.55rem; max-width: 73ch; min-width: 0; }
+.agent-reply-content > .agent-text, .agent-duration, .tool-pill, .agent-pending,
+.error-row, .agent-card-summary, .follow-up-prompts, .saved-empty, .saved-section {
+  animation: rise 260ms var(--ease-out) backwards;
+}
+.copy-reply {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  justify-self: start;
+  min-height: 2rem;
+  font-size: 0.77rem;
+  font-weight: 650;
+  color: var(--muted);
+  transition: color 160ms ease, transform 160ms ease;
+}
+.copy-reply:hover { color: var(--green); text-decoration: underline; text-underline-offset: 0.25em; }
+.copy-reply svg, .tool-pill svg:last-child:not(.spin) { animation: appear 220ms var(--ease-out); }
 .agent-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.94rem; line-height: 1.7; }
 .agent-list { display: grid; gap: 0.2rem; padding-inline-start: 1.6rem; }
 ul.agent-list { list-style: disc; }
@@ -381,6 +451,7 @@ ol.agent-list { list-style: decimal; }
 }
 
 .tool-pill {
+  transition: background-color 240ms, color 240ms, border-color 240ms;
   border: 1px solid #d9e2d3;
   border-radius: 999px;
   background: var(--sage);
@@ -400,10 +471,11 @@ ol.agent-list { list-style: decimal; }
 
 .spin { animation: spin 900ms linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
-@keyframes pulse { to { opacity: 0.4; } }
+@keyframes pulse { to { opacity: 0.5; transform: scale(0.76); } }
+@keyframes appear { from { opacity: 0; transform: scale(0.65); } }
 @keyframes shimmer { to { background-position: -200% 0; } }
 @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
-@keyframes ping { 75%, 100% { opacity: 0; transform: scale(2.4); } }
+@keyframes ping { from { opacity: 0.55; } 60%, 100% { opacity: 0; transform: scale(2.5); } }
 
 .error-banner {
   border: 1px solid #e6c1b6;
@@ -448,11 +520,17 @@ ol.agent-list { list-style: decimal; }
   color: var(--muted);
   font-size: 0.75rem;
   font-weight: 700;
-  transition: background-color 150ms ease, color 150ms ease;
+  transition: background-color 180ms, color 180ms, transform 160ms var(--ease-out);
 }
 
-.card-sort button:hover { color: var(--green); }
+.card-sort button:hover { color: var(--green); background: var(--sage); }
 .card-sort button[aria-pressed='true'] { background: var(--green); color: var(--ivory); }
+.error-row button svg, .ticket-link svg, .follow-up-prompts button svg {
+  transition: transform 250ms var(--ease-out);
+}
+.error-row button:hover svg { transform: rotate(-35deg); }
+.ticket-link:hover svg, .follow-up-prompts button:hover svg { transform: translate(2px, -2px); }
+.site-shell button:not(:disabled):active, .site-shell .ticket-link:active { transform: scale(0.97); }
 
 .agent-duration,
 .agent-pending-time {
@@ -485,12 +563,12 @@ ol.agent-list { list-style: decimal; }
 .agent-card {
   display: flex;
   flex-direction: column;
-  animation: rise 460ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
-  animation-delay: calc(var(--card-index, 0) * 70ms);
-  transition: transform 200ms ease, box-shadow 200ms ease, border-color 200ms ease;
+  animation: rise 380ms var(--ease-out) backwards;
+  animation-delay: calc(var(--card-index, 0) * 42ms);
+  transition: transform 260ms var(--ease-out), box-shadow 260ms ease, border-color 260ms ease;
 }
 
-.agent-card:hover {
+.agent-card:hover, .agent-card:focus-within {
   border-color: #c9d1c0;
   box-shadow: 0 18px 40px #1e342a17, 0 3px 8px #1e342a0d;
   transform: translateY(-3px);
@@ -507,7 +585,8 @@ ol.agent-list { list-style: decimal; }
   color: var(--ivory);
 }
 
-.agent-card-poster img { object-fit: cover; transition: transform 500ms cubic-bezier(0.2, 0.7, 0.2, 1); }
+.agent-card-poster img, .agent-card-fallback svg { object-fit: cover; transition: transform 520ms var(--ease-out); }
+.agent-card:hover .agent-card-fallback svg { transform: scale(1.06) rotate(-6deg); }
 .agent-card:hover .agent-card-poster img { transform: scale(1.04); }
 
 /* A soft scrim keeps the badges readable on bright posters. */
@@ -747,7 +826,7 @@ ol.agent-list { list-style: decimal; }
 
 .stop-button { background: var(--terracotta); color: var(--ivory); }
 .stop-button svg { width: 14px; height: 14px; fill: currentColor; }
-.agent-avatar.is-active { animation: spin 4s linear infinite; }
+.agent-avatar.is-active { animation: spin 8s linear infinite; }
 .chat-actions,
 .chat-action-buttons {
   display: flex;
@@ -769,7 +848,6 @@ ol.agent-list { list-style: decimal; }
 .saved-page { width: min(860px, calc(100% - 2 * var(--page-gutter))); }
 .saved-intro h1 { font-size: clamp(3.2rem, 8vw, 5.2rem); }
 .saved-intro p { margin-top: 0.55rem; color: var(--muted); }
-.saved-counts { justify-content: start; }
 .saved-section { display: grid; gap: 0.85rem; }
 .saved-section h2 { font: 500 2rem/1 var(--display); }
 
@@ -782,7 +860,13 @@ ol.agent-list { list-style: decimal; }
   padding: clamp(1.2rem, 4vw, 2rem);
 }
 
-.saved-empty > svg { color: var(--green); }
+.saved-empty > svg {
+  box-sizing: content-box;
+  padding: 0.8rem;
+  border-radius: 50%;
+  color: var(--green);
+  background: var(--sage);
+}
 .saved-empty p { font: 500 clamp(1.25rem, 3.1vw, 1.7rem)/1.28 var(--display); }
 .saved-plan,
 .saved-favorite { display: grid; gap: 0.8rem; padding: clamp(1rem, 4vw, 1.65rem); }
@@ -820,26 +904,60 @@ ol.agent-list { list-style: decimal; }
 .saved-actions { border-top: 1px solid var(--line); padding-top: 0.7rem; }
 .saved-actions button { min-height: 2.25rem; border-radius: 999px; padding-inline: 0.8rem; }
 
+@media (max-width: 1050px) {
+  .hero-landscape { background-size: 100% auto; background-color: #f9ebd5; }
+  .istanbul-weather .forecast { padding: 1rem; }
+  .istanbul-weather .forecast-reading strong { font-size: 1.55rem; }
+  .istanbul-weather .forecast-reading { gap: 0.3rem; }
+  .agent-hero .agent-capabilities li { font-size: 0.7rem; padding-inline: 0.45rem; }
+}
+
+@media (min-width: 901px) and (max-height: 760px) {
+  .agent-page { padding-top: 1.5rem; gap: 1.25rem; }
+  .starter-section { margin-top: 1.5rem; }
+}
+
 @media (max-width: 900px) {
   .starter-prompts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .agent-hero { grid-template-columns: minmax(0, 1fr) 42%; }
+  .agent-hero .agent-capabilities { gap: 0.35rem 0.75rem; }
+  .agent-hero .agent-capabilities li { background: none; padding: 0; }
 }
 
 @media (max-width: 720px) {
   .site-header-inner { min-height: 58px; gap: 0.25rem 0.5rem; }
   .site-header nav a { padding: 0.55rem 0.5rem; font-size: 0.72rem; }
+  .auth-control { margin-inline-start: auto; }
   .header-city { display: none; }
   .agent-page { min-height: calc(100svh - 59px); gap: 1rem; padding-top: 1.15rem; }
-  .agent-kicker { margin-bottom: 0.75rem; }
-  .agent-intro h1 { font-size: clamp(2.8rem, 10vw, 4.2rem); }
+  .agent-hero { display: block; }
+  .agent-kicker { margin-bottom: 0.65rem; font-size: 0.68rem; letter-spacing: 0.015em; }
+  .agent-intro h1 { font-size: clamp(2.8rem, 13vw, 4.2rem); }
   .agent-intro-compact h1 { font-size: 2rem; }
   .agent-description { margin-top: 0.35rem; }
   .agent-description-en { font-size: 0.74rem; }
-  .agent-capabilities { margin-top: 0.65rem; gap: 0.3rem; }
-  .agent-capabilities li { padding: 0.28rem 0.5rem; font-size: 0.69rem; }
+  .agent-hero .agent-capabilities { display: none; }
+  .hero-landscape {
+    min-height: 0;
+    margin-top: 0.85rem;
+    background-position: right bottom;
+    background-size: 11rem auto;
+    border-radius: 0.9rem;
+    background-image: linear-gradient(to right, #f9ebd5, transparent 50%), url('/istanbul.svg');
+  }
+  .istanbul-weather .forecast {
+    gap: 0.12rem;
+    padding: 0.65rem 0.75rem;
+    font-size: 0.72rem;
+  }
+  .istanbul-weather .forecast time, .istanbul-weather .forecast a { font-size: 0.64rem; }
+  .istanbul-weather .forecast-reading strong { font-size: 1.35rem; }
+  .istanbul-weather .forecast-note { gap: 0; }
   .starter-section { margin-top: 1rem; }
   .starter-prompts { gap: 0.45rem; }
   .starter-prompt { gap: 0.4rem; padding: 0.65rem; }
   .starter-tag { font-size: 0.68rem; }
+  .starter-icon { width: 1.55rem; }
   .starter-text { font-size: 0.76rem; line-height: 1.4; }
   .starter-arrow { display: none; }
   .agent-cards { grid-template-columns: minmax(0, 1fr); }
@@ -849,25 +967,16 @@ ol.agent-list { list-style: decimal; }
   .composer-hints { font-size: 0.67rem; }
   .composer-hints p { display: none; }
   .agent-card-summary { padding-inline-start: 0.6rem; }
+  .agent-card-skeleton:not(:first-child) { display: none; }
+  .card-sort { width: 100%; }
+  .card-sort button { flex: 1; min-height: 2.3rem; }
 }
 
-
 @media (prefers-reduced-motion: reduce) {
-  .spin,
-  .thinking-dot,
-  .live-dot::after,
-  .agent-hero > *,
-  .starter-prompts > li,
-  .agent-card,
-  .agent-avatar.is-active,
-  .agent-form.is-busy::after,
-  .agent-card-skeleton > * { animation: none; }
-  .agent-card,
-  .agent-card-poster img { transition: none; }
-  .agent-card:hover { transform: none; }
-  .agent-card:hover .agent-card-poster img { transform: none; }
-  .starter-prompt,
-  .quiet-button,
-  .ticket-link,
-  .agent-form { transition: none; }
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+  .site-shell :is(button, .ticket-link, .agent-card, svg, img) { transform: none !important; }
 }

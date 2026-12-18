@@ -31,7 +31,8 @@ const DISTRICTS: Record<string, [number, number]> = {
 
 export function districtCoordinates(district: string | undefined) {
   const key = district?.trim().toLocaleLowerCase('tr-TR') ?? '';
-  return { district: DISTRICTS[key] ? key : 'istanbul', coordinates: DISTRICTS[key] ?? DISTRICTS.istanbul };
+  const name = Object.hasOwn(DISTRICTS, key) ? key : 'istanbul';
+  return { district: name, coordinates: DISTRICTS[name] };
 }
 
 /** WMO weather codes grouped for the agent. */
@@ -72,10 +73,11 @@ export function summarizeDay(body: HourlyBody, date: string, district: string): 
     .filter(({ time }) => time.startsWith(date) && Number(time.slice(11, 13)) >= 12);
   if (!hours.length) return null;
   const values = (series: (number | null)[] | undefined) =>
-    hours.map(({ index }) => series?.[index]).filter((value): value is number => typeof value === 'number');
+    hours.map(({ index }) => series?.[index]).filter((value): value is number => Number.isFinite(value));
   const rain = values(hourly.precipitation_probability);
   const temperature = values(hourly.temperature_2m);
   const conditions = [...new Set(values(hourly.weather_code).map(weatherKind))];
+  if (!rain.length && !temperature.length && !conditions.length) return null;
   const maxRain = rain.length ? Math.max(...rain) : null;
   const minTemperature = temperature.length ? Math.min(...temperature) : null;
   const severe = conditions.includes('thunderstorm') || conditions.includes('snow');
@@ -122,3 +124,6 @@ export function createWeatherLookup(fetcher: typeof fetch = fetch, now: () => nu
     return value;
   };
 }
+
+/** The home page and the agent share the same per-process forecast cache. */
+export const weather = createWeatherLookup((url, init) => fetch(url, init));

@@ -104,9 +104,9 @@ export default function SavedPage() {
         {auth.status === 'disabled' && <SavedEmptyState>Giriş bu sunucuda kapalı.</SavedEmptyState>}
         {auth.status === 'signed_out' && <SavedEmptyState>Kayıtlarını görmek için giriş yap.</SavedEmptyState>}
         {error && <p className="error-banner" role="alert">{error}</p>}
-        {signedIn && plans === null && !error && (
+        {(auth.status === 'loading' || (signedIn && plans === null && !error)) && (
           <div className="saved-loading">
-            <output className="sr-only">Kayıtlar yükleniyor…</output>
+            <output className="agent-pending"><span className="thinking-dot" aria-hidden="true" /> Kayıtlar yükleniyor…</output>
             <div className="agent-card-skeleton" aria-hidden="true"><span /><span /><span /></div>
             <div className="agent-card-skeleton" aria-hidden="true"><span /><span /><span /></div>
           </div>

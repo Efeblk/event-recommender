@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 260" fill="none">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#f9ebd5"/>
+      <stop offset="1" stop-color="#f5d3a8"/>
+    </linearGradient>
+    <pattern id="windows" width="9" height="11" patternUnits="userSpaceOnUse">
+      <path d="M2 2v5h3V2z" fill="#f9e5ba"/>
+    </pattern>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h420v260H0z"/>
+  <circle cx="350" cy="88" r="53" fill="#e98350"/>
+  <g stroke="#294a3c" stroke-width="2" stroke-linecap="round">
+    <path d="M251 37q8-1 14 6 2-8 13-11m-4 27q5-2 10 2 2-6 9-7M369 45q7-2 12 4 3-7 11-8"/>
+  </g>
+  <path fill="#e5ad7b" d="M0 214q100-40 176-31t150-34l94-34v114H0z"/>
+  <path fill="#a1ad8a" d="M0 189l47 5 22-5 9 2 22-5 4-8 7 8 18 1 23-6 19 2 7-10 11 2 10-7 16 3 10-13 8 4 30-8 11-9 27 8 85-27 34 7v97H0z"/>
+  <!-- Galata tower -->
+  <path fill="#b76240" d="M310 97h44v91h-44z"/>
+  <path fill="#fae1b0" d="M310 97h27v91h-27z"/>
+  <path fill="#294a3c" d="M330 38h3v18l27 48h-56l26-48z"/>
+  <path fill="#466958" d="M331 54l-11 50h-16z"/>
+  <path fill="#f9e5ba" d="M305 104h54v15h-54z"/>
+  <path stroke="#294a3c" stroke-width="4" stroke-dasharray="3 4" d="M308 112h49"/>
+  <path stroke="#294a3c" stroke-width="3" d="M302 104h60m-59 15h58m-52 7h46"/>
+  <path stroke="#294a3c" stroke-width="4" stroke-dasharray="4 7" d="M314 138h36m-36 12h36"/>
+  <path fill="#537665" d="M0 203l52-3v-7h14v6l74-3 11-9h20v6l33-5v-13h17v8h16v-11l15-10 14 9v9h20v-28h8v15h23v-9h15v3h17v-11h28v4h7v-20h15v7h21v81H0z"/>
+  <path fill="#cd7551" d="M228 211v-19h12v-14h22v28h9v-22h30v-10h23v31h19v-31h12v-14h23v31h14v-25h28v50z"/>
+  <path fill="url(#windows)" d="M241 183h21v22h-21zm60-5h23v27h-23zm54-14h23v29h-23zm37 7h28v28h-28z"/>
+  <path fill="#284e40" d="M0 200h19v-9h36v15h100l70 3h38v-13h29v7h23v-12h20v-11h24v14h38v-9h23v38H0z"/>
+  <path fill="#7aa290" d="M0 215h420v45H0z"/>
+  <path stroke="#f8e8c9" stroke-width="2" d="M8 228h64m-42 10h86m-37 11h32m21-9h82m-28 8h41m15-19h80m26-9h56m-98 22h71m-113 11h31m36-20h58m-11 18h32"/>
+  <!-- Bosphorus ferry -->
+  <path stroke="#264a3c" stroke-width="2" d="M131 180v36m72-29v29m-72-28 72 12"/>
+  <path fill="#b65a38" d="M163 185h13v20h-13z"/>
+  <path fill="#ffefd2" d="M110 207h25v-10h64v10h27v13H110z"/>
+  <path stroke="#24483b" stroke-width="5" stroke-dasharray="6 4" d="M120 213h100m-79-10h54"/>
+  <path fill="#203f35" d="M94 217l49 3h67l31-5-17 15H111z"/>
+  <path stroke="#fce6bf" stroke-width="3" d="M73 231h154"/>
+</svg>
