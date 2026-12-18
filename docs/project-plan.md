@@ -374,3 +374,11 @@ and English, plan an evening and save it. The final demo runs on that URL.
   Typecheck, lint, Node and Vercel builds and both smoke checks passed.
   All 12 cards in the local Vercel smoke check matched the snapshot.
   No live Gemini request or deployment.
+- 2026-12-18 — Local run `presentation-1c7c51b3` produced the 40-second
+  [Turkish](presentation/Event-Recommender-TR.mp4) and
+  [English](presentation/Event-Recommender-EN.mp4) videos for Sprint 4.
+  The demo replays scripted inputs to `search_events` and `get_event_details`
+  with the [15 December catalog](../web/data/events.json). Both searches
+  found two Kadıköy concerts for 19 December. A 600 TL ticket limit left
+  one 599 TL session with two ticket links. All 48 browser tests passed.
+  The demo used no live Gemini calls.
