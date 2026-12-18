@@ -181,6 +181,34 @@ const SORT_LABELS: Record<SupportedLanguage, Record<CardSort, string>> = {
   en: { suggested: 'Suggested', date: 'Date', price: 'Price' },
 };
 
+function EventHeader({ count, language, sort, onSort }: {
+  count: number;
+  language: SupportedLanguage;
+  sort: CardSort;
+  onSort: (key: CardSort) => void;
+}) {
+  const english = language === 'en';
+  return (
+    <header className="agent-card-summary">
+      <h2 className="turn-title">
+        <Ticket size={19} aria-hidden="true" />
+        {english ? 'Event picks' : 'Etkinlik önerileri'}{' '}
+        <span>{count}</span>
+      </h2>
+      {count > 2 && (
+        <fieldset className="card-sort">
+          <legend className="sr-only">{english ? 'Sort events' : 'Etkinlikleri sırala'}</legend>
+          {(Object.keys(SORT_LABELS.tr) as CardSort[]).map((key) => (
+            <button key={key} type="button" aria-pressed={sort === key} onClick={() => onSort(key)}>
+              {SORT_LABELS[language][key]}
+            </button>
+          ))}
+        </fieldset>
+      )}
+    </header>
+  );
+}
+
 /** Sorts a copy of the cards. Cards without a price go last. */
 function sortCards(cards: AgentEventCard[], sort: CardSort) {
   if (sort === 'suggested') return cards;
@@ -590,9 +618,16 @@ export default function PlanAssistant() {
               return (
                 <div key={turn.id} className="agent-turn agent-turn-assistant" lang={turn.language}>
                   <div className="agent-reply">
-                    <span className={active ? 'agent-avatar is-active' : 'agent-avatar'} aria-hidden="true">✳</span>
-                    <div className="agent-reply-content">
-                      {(turn.tools.length > 0 || turn.elapsedMs !== undefined) && (
+                    <div className="reply-heading">
+                      <span className={active ? 'agent-avatar is-active' : 'agent-avatar'} aria-hidden="true">✳</span>
+                      <h2 className="turn-title">{english ? 'Assistant' : 'Asistan'}</h2>
+                      {turn.elapsedMs !== undefined && (
+                        <span className="agent-duration" title={english ? 'Answer time' : 'Yanıt süresi'}>
+                          <Timer size={13} aria-hidden="true" />
+                          {formatSeconds(turn.elapsedMs, turn.language)}
+                        </span>
+                      )}
+                      {turn.tools.length > 0 && (
                         <div className="agent-tools">
                           {turn.tools.map((tool, toolIndex) => {
                             const Icon = TOOL_ICONS[tool] ?? FileText;
@@ -607,20 +642,18 @@ export default function PlanAssistant() {
                               </span>
                             );
                           })}
-                          {turn.elapsedMs !== undefined && (
-                            <span className="agent-duration" title={english ? 'Answer time' : 'Yanıt süresi'}>
-                              <Timer size={13} aria-hidden="true" />
-                              {formatSeconds(turn.elapsedMs, turn.language)}
-                            </span>
-                          )}
                         </div>
                       )}
+                    </div>
+                    <div className="agent-reply-content">
                       {turn.forecasts?.map((day) => (
                         <Forecast key={day.date + day.district} day={day} language={turn.language} />
                       ))}
                       {turn.text && <AssistantMarkdown text={turn.text} />}
                       {turn.text && !active && !turn.error && !turn.stopped && (
-                        <CopyReply text={turn.text} english={english} />
+                        <div className="reply-footer">
+                          <CopyReply text={turn.text} english={english} />
+                        </div>
                       )}
                       {!active && !turn.text && !turn.cards.length && !turn.forecasts?.length && !turn.error && !turn.stopped && (
                         <p className="agent-stopped">{english ? 'No answer received. Try rephrasing your request.' : 'Yanıt gelmedi. İsteğini farklı şekilde yazmayı dene.'}</p>
@@ -649,32 +682,18 @@ export default function PlanAssistant() {
                   )}
                   {turn.cards.length > 0 && (
                     <>
-                      <div className="agent-card-summary">
-                        <p>
-                          <Ticket size={16} aria-hidden="true" />
-                          <strong>
-                            {turn.cards.length} {english ? (turn.cards.length === 1 ? 'event' : 'events') : 'etkinlik'}
-                          </strong>
-                          <span aria-hidden="true">·</span>
-                          {english ? 'From ticket records' : 'Bilet kayıtlarından'}
-                        </p>
-                        {turn.cards.length > 2 && (
-                          <fieldset className="card-sort">
-                            <legend className="sr-only">{english ? 'Sort events' : 'Etkinlikleri sırala'}</legend>
-                            {(Object.keys(SORT_LABELS.tr) as CardSort[]).map((key) => (
-                              <button
-                                key={key}
-                                type="button"
-                                aria-pressed={sort === key}
-                                onClick={() => setSorts((current) => ({ ...current, [turn.id]: key }))}
-                              >
-                                {SORT_LABELS[turn.language][key]}
-                              </button>
-                            ))}
-                          </fieldset>
-                        )}
-                      </div>
-                      <EventMap cards={turn.cards} language={turn.language}>
+                      <EventMap
+                        cards={turn.cards}
+                        language={turn.language}
+                        header={
+                          <EventHeader
+                            count={turn.cards.length}
+                            language={turn.language}
+                            sort={sort}
+                            onSort={(key) => setSorts((current) => ({ ...current, [turn.id]: key }))}
+                          />
+                        }
+                      >
                         {(selectedId) => cards.map((card, cardIndex) => (
                           <EventCardItem
                             key={card.id}
