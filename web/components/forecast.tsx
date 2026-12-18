@@ -1,6 +1,6 @@
 'use client';
 import { memo, useEffect, useState } from 'react';
-import { Cloud, CloudFog, CloudLightning, CloudRain, CloudSnow, Sun, Thermometer } from 'lucide-react';
+import { ArrowUpRight, Cloud, CloudFog, CloudLightning, CloudRain, CloudSnow, Droplet, Sun, Thermometer } from 'lucide-react';
 import type { DayForecast } from '@/lib/weather';
 import type { SupportedLanguage } from '@/lib/language';
 
@@ -34,19 +34,32 @@ export const Forecast = memo(function Forecast({ day, language = 'tr', today = f
   const degrees = low !== null && high !== null
     ? [...new Set([Math.round(low), Math.round(high)])].join('–') + ' °C'
     : null;
+  const rainLabel = english
+    ? `Precip. up to ${rain}%`
+    : `Yağış${today ? ' ihtimali' : ''} en çok %${rain}`;
   return (
     <div className="forecast" lang={language}>
+      {!today && <span className="forecast-icon"><Icon size={27} aria-hidden="true" /></span>}
       <time dateTime={day.date}>{today ? 'Bugün' : district + ' · ' + date} · 12.00–23.00</time>
-      <div className="forecast-reading">
-        <Icon size={24} aria-hidden="true" />
-        {degrees && <strong>{degrees}</strong>}
-        {condition?.[language]}
-      </div>
-      <div className="forecast-note">
-        {rain !== null && <span>{english ? `Precipitation up to ${rain}%` : `Yağış ihtimali en çok %${rain}`}</span>}
-        {degrees && rain !== null && condition && <span>{advice[language][day.outdoorAdvice]}</span>}
-      </div>
-      <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a>
+      {(today || degrees || condition) && (
+        <div className="forecast-reading">
+          {today && <Icon size={24} aria-hidden="true" />}
+          {degrees && <strong>{degrees}</strong>}
+          {condition?.[language]}
+        </div>
+      )}
+      {rain !== null && (
+        <div className="forecast-note">
+          <span>
+            {!today && <Droplet size={14} aria-hidden="true" />}
+            {rainLabel}
+          </span>
+          {degrees && condition && <span data-advice={day.outdoorAdvice}>{advice[language][day.outdoorAdvice]}</span>}
+        </div>
+      )}
+      <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">
+        Open-Meteo{!today && <ArrowUpRight size={12} aria-hidden="true" />}
+      </a>
     </div>
   );
 });

@@ -374,3 +374,10 @@ and English, plan an evening and save it. The final demo runs on that URL.
   Typecheck, lint, Node and Vercel builds and both smoke checks passed.
   All 12 cards in the local Vercel smoke check matched the snapshot.
   No live Gemini request or deployment.
+- 2026-12-18 — Local run `turn-sections-1218` on `t3/turn-sections-weather-polish`.
+  The reply, district map and event picks have separate headers. The map
+  reports how many events it can place. A simulated turn with weather fit
+  at 1280 and 375 pixels. All 896 web tests, 50 browser tests and 41 scripted
+  agent cases passed. Typecheck, lint, Node and Vercel builds and both smoke
+  checks passed. All 12 Vercel smoke cards matched the bundled catalog.
+  No live Gemini request or deployment.

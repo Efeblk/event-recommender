@@ -91,12 +91,54 @@ test.describe('plan assistant', () => {
     await page.goto('/');
     await page.getByLabel('Mesajın').fill('Kadıköy hava durumu');
     await page.keyboard.press('Enter');
-    await expect(page.locator('.agent-reply .forecast')).toContainText('Kadıköy · 18 Ara');
-    await expect(page.locator('.agent-reply .forecast')).toContainText('9–15 °C');
+    const weather = page.locator('.agent-reply .forecast');
+    await expect(weather).toContainText('Kadıköy · 18 Ara · 12.00–23.00');
+    await expect(weather).toContainText('9–15 °C');
+    await expect(weather).toContainText('Yağış en çok %65');
+    await expect(weather.locator('[data-advice="poor"]')).toHaveText('Kapalı mekân önerilir');
+    await expect(weather.getByRole('link', { name: 'Open-Meteo' })).toHaveAttribute('href', 'https://open-meteo.com/');
     await expect(page.getByRole('article')).toHaveCount(0);
     await page.getByRole('button', { name: 'Yanıtı kopyala' }).click();
     await expect(page.getByText('Kopyalandı')).toBeVisible();
     expect(await page.evaluate(() => sessionStorage.getItem('copied'))).toBe('Kapalı bir yer seçelim.');
+  });
+
+  test('keeps partial forecasts honest and separates the reply, map and picks', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.route('**/api/agent', (route) => route.fulfill({
+      contentType: 'application/x-ndjson',
+      body: ndjson([
+        { type: 'tool', name: 'search_events' },
+        { type: 'tool', name: 'get_weather' },
+        { type: 'text', text: '**Friday**\n- Jazz in Kadıköy' },
+        { type: 'cards', tool: 'search_events', cards: [
+          card, { ...card, id: 'other', district: '', address: '' },
+        ] },
+        { type: 'done', forecasts: [
+          { ...forecast, district: 'kadıköy', outdoorAdvice: 'risky', maxPrecipitationProbability: 35 },
+          { ...forecast, district: 'beşiktaş', conditions: [], maxPrecipitationProbability: null },
+        ] },
+      ]),
+    }));
+    await page.goto('/');
+    await page.getByLabel('Mesajın').fill('Show me jazz events and the weather');
+    await page.keyboard.press('Enter');
+    const reply = page.locator('.agent-reply');
+    const strips = reply.locator('.forecast');
+    await expect(strips).toHaveCount(2);
+    await expect(strips.first().locator('[data-advice="risky"]')).toHaveText('Risky outdoors');
+    await expect(strips.last()).toContainText('Beşiktaş · 18 Dec');
+    await expect(strips.last()).toContainText('9–15 °C');
+    await expect(strips.last().locator('.forecast-note')).toHaveCount(0);
+    await expect(page.locator('.agent-reply + .event-map + .event-picks h2')).toHaveText('Event picks 2');
+    const summary = page.locator('.event-map summary');
+    await expect(summary).toContainText('1 district · 1 event');
+    await expect(summary).toContainText('1 without a confirmed district');
+    expect(await strips.first().evaluate((strip) =>
+      strip.getBoundingClientRect().width === strip.parentElement!.getBoundingClientRect().width,
+    )).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
   });
 
   test('streams tool status, text and cards from tool results', async ({
@@ -125,6 +167,8 @@ test.describe('plan assistant', () => {
     ).toBeVisible();
     await expect(page.getByText('Etkinlikler aranıyor')).toBeVisible();
     await expect(page.getByText('Etkinlikler aranıyor')).toHaveCount(1);
+    await expect(page.locator('.event-map summary')).toContainText('1 ilçe · 1 etkinlik');
+    await expect(page.locator('.map-counts small')).toHaveCount(0);
     await expect(
       page.getByRole('heading', { name: 'Gece Cazı' }),
     ).toBeVisible();
@@ -336,16 +380,24 @@ test.describe('plan assistant', () => {
     await page.route('**/api/agent', (route) => route.fulfill({
       contentType: 'application/x-ndjson',
       body: ndjson([
+        { type: 'tool', name: 'get_weather' },
         { type: 'cards', tool: 'search_events', cards: [
           card, other, { ...other, id: 'third', title: 'Folk', price: 0 }, unknown,
         ] },
-        { type: 'done' },
+        { type: 'done', forecasts: [{
+          ...forecast, district: 'beşiktaş', conditions: ['cloudy'], outdoorAdvice: 'good',
+          minTemperatureC: 11, maxTemperatureC: 14, maxPrecipitationProbability: 5,
+        }] },
       ]),
     }));
     await page.goto('/');
     await page.getByLabel('Mesajın').fill('konser');
     await page.keyboard.press('Enter');
     const map = page.locator('.event-map');
+    await expect(page.locator('[data-advice="good"]')).toHaveText('Açık hava için uygun');
+    await expect(map.locator('summary')).toContainText('2 ilçe · 3 etkinlik');
+    await expect(map.locator('summary')).toContainText('1 kayıtta ilçe doğrulanamadı');
+    await expect(page.locator('.event-picks h2')).toHaveText('Etkinlik önerileri 4');
     await expect(map.locator('.map-canvas > svg')).toBeVisible();
     await expect(map.locator('.map-pin')).toHaveCount(2);
     const pin = map.getByRole('button', { name: 'Beşiktaş · 2 etkinlik' });
