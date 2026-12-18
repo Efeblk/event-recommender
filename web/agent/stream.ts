@@ -29,13 +29,14 @@ export interface AgentToolDeps {
 /** All agent tools for one turn. `userId` is null for visitors who are not signed in. */
 export function agentTools(
   deps: AgentToolDeps,
-  showCards: (cards: AgentEventCard[]) => void,
+  showCards: (tool: string, cards: AgentEventCard[]) => void,
   userId: string | null = null,
 ) {
-  const planning = createPlanningTools({ lookup: deps.lookup, route: deps.route ?? null, showCards });
+  const from = (tool: string) => (cards: AgentEventCard[]) => showCards(tool, cards);
+  const planning = createPlanningTools({ lookup: deps.lookup, route: deps.route ?? null, showCards: from('plan_outing') });
   return [
-    createSearchEventsTool({ search: deps.search, searchPlan: deps.searchPlan, showCards, now: deps.now }),
-    createEventDetailsTool({ lookup: deps.lookup, showCards }),
+    createSearchEventsTool({ search: deps.search, searchPlan: deps.searchPlan, showCards: from('search_events'), now: deps.now }),
+    createEventDetailsTool({ lookup: deps.lookup, showCards: from('get_event_details') }),
     ...planning.tools,
     ...(deps.weather ? [createWeatherTool({ weather: deps.weather, now: deps.now })] : []),
     ...(deps.userStore

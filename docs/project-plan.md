@@ -367,3 +367,10 @@ and English, plan an evening and save it. The final demo runs on that URL.
   redirects (`307`), `/saved` returns `200`, and `/api/health` reports
   `ready` with 2441 stored and 2173 eligible sessions. No live Gemini request
   was sent.
+- 2026-12-18 — Local run `event-0b95-final` on `t3/ui-glow-map-polish`.
+  The assistant shows a district map, card labels and a busy composer ring.
+  The map resolved 1613 of 2441 stored sessions. It omitted the other 828.
+  All 896 web tests, 48 browser tests and 41 scripted agent cases passed.
+  Typecheck, lint, Node and Vercel builds and both smoke checks passed.
+  All 12 cards in the local Vercel smoke check matched the snapshot.
+  No live Gemini request or deployment.

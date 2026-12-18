@@ -37,7 +37,7 @@ function CategoryIcon({ category }: { category: string }) {
 
 const localeFor = (language: SupportedLanguage) => language === 'en' ? 'en-GB' : 'tr-TR';
 
-function formatDate(iso: string, language: SupportedLanguage, options: Intl.DateTimeFormatOptions) {
+export function formatDate(iso: string, language: SupportedLanguage, options: Intl.DateTimeFormatOptions) {
   return new Intl.DateTimeFormat(localeFor(language), {
     timeZone: 'Europe/Istanbul',
     ...options,
@@ -67,7 +67,7 @@ function displayPlace(text: string) {
     .replace(/(^|[\s/-])(\p{L})/gu, (_, gap: string, letter: string) => gap + letter.toLocaleUpperCase('tr-TR'));
 }
 
-function mapsUrl(card: Pick<AgentEventCard, 'venue' | 'address' | 'district'>) {
+export function mapsUrl(card: Pick<AgentEventCard, 'venue' | 'address' | 'district'>) {
   const query = [card.venue, card.address || card.district, 'İstanbul'].filter(Boolean).join(', ');
   return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(query);
 }
@@ -113,6 +113,8 @@ export const AgentCard = memo(function AgentCard({
   language = 'tr',
   onAsk,
   askDisabled = false,
+  emphasis,
+  mapSelected,
   index = 0,
 }: {
   card: AgentEventCard;
@@ -120,6 +122,8 @@ export const AgentCard = memo(function AgentCard({
   language?: SupportedLanguage;
   onAsk?: (prompt: string) => void;
   askDisabled?: boolean;
+  emphasis?: 'planned' | 'featured';
+  mapSelected?: boolean;
   /** Position in the grid. Staggers the entrance animation. */
   index?: number;
 }) {
@@ -142,7 +146,8 @@ export const AgentCard = memo(function AgentCard({
 
   return (
     <article
-      className="agent-card"
+      className={'agent-card' + (isFree || emphasis ? ' is-highlighted' : '')}
+      data-map-selected={mapSelected || undefined}
       data-event-id={card.id}
       lang={language}
       style={{ '--card-index': Math.min(index, 8) } as CSSProperties}
@@ -167,6 +172,11 @@ export const AgentCard = memo(function AgentCard({
         <p className="agent-card-meta">
           <CalendarDays size={15} aria-hidden="true" />
           <time dateTime={card.startsAt}>{fullDate}</time>
+          {emphasis && (
+            <span className="agent-card-cue">
+              {emphasis === 'planned' ? (english ? 'In plan' : 'Planda') : (english ? 'Featured' : 'Öne çıkan')}
+            </span>
+          )}
         </p>
         <h3>{card.title}</h3>
         <p className="agent-card-venue">
