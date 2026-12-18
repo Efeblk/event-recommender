@@ -33,9 +33,10 @@ function Coastline({ english }: { english: boolean }) {
 }
 
 const DistrictPanel = memo(function DistrictPanel({
-  groups, language, selectedId, hoveredId, select,
+  groups, totalCards, language, selectedId, hoveredId, select,
 }: {
   groups: Groups;
+  totalCards: number;
   language: SupportedLanguage;
   selectedId?: string;
   hoveredId?: string;
@@ -44,13 +45,23 @@ const DistrictPanel = memo(function DistrictPanel({
   const english = language === 'en';
   const selected = groups.find((group) => group.cards.some((card) => card.id === selectedId)) ?? groups[0];
   if (!selected) return null;
+  const mappedCount = groups.reduce((sum, group) => sum + group.cards.length, 0);
+  const missing = totalCards - mappedCount;
 
   return (
     <details className="event-map" open>
       <summary>
         <MapIcon size={17} aria-hidden="true" />
-        {english ? 'Istanbul by district' : 'İlçelere göre İstanbul'}
-        <span>{groups.length} {english ? (groups.length === 1 ? 'district' : 'districts') : 'ilçe'}</span>
+        <span className="turn-title">{english ? 'Istanbul by district' : 'İlçelere göre İstanbul'}</span>
+        <span className="map-counts">
+          <span>
+            {groups.length} {english ? (groups.length === 1 ? 'district' : 'districts') : 'ilçe'}
+            {' · '}{mappedCount} {english ? (mappedCount === 1 ? 'event' : 'events') : 'etkinlik'}
+          </span>
+          {missing > 0 && (
+            <small>{english ? `${missing} without a confirmed district` : `${missing} kayıtta ilçe doğrulanamadı`}</small>
+          )}
+        </span>
         <ChevronDown size={16} aria-hidden="true" />
       </summary>
       <div className="map-layout">
@@ -102,9 +113,10 @@ const DistrictPanel = memo(function DistrictPanel({
 });
 
 // Scope links to this turn. The same session may occur in later replies.
-export function EventMap({ cards, language, children }: {
+export function EventMap({ cards, language, header, children }: {
   cards: AgentEventCard[];
   language: SupportedLanguage;
+  header: ReactNode;
   children: (selectedId?: string) => ReactNode;
 }) {
   const groups = useMemo(() => groupMapCards(cards), [cards]);
@@ -124,17 +136,20 @@ export function EventMap({ cards, language, children }: {
 
   return (
     <>
-      <DistrictPanel groups={groups} language={language} selectedId={selectedId} hoveredId={hoveredId} select={select} />
-      <div
-        className="agent-cards"
-        ref={grid}
-        onPointerOver={(event) => highlight(event.target)}
-        onPointerLeave={() => setHoveredId(undefined)}
-        onFocus={(event) => highlight(event.target)}
-        onBlur={() => setHoveredId(undefined)}
-      >
-        {children(selectedId)}
-      </div>
+      <DistrictPanel groups={groups} totalCards={cards.length} language={language} selectedId={selectedId} hoveredId={hoveredId} select={select} />
+      <section className="event-picks">
+        {header}
+        <div
+          className="agent-cards"
+          ref={grid}
+          onPointerOver={(event) => highlight(event.target)}
+          onPointerLeave={() => setHoveredId(undefined)}
+          onFocus={(event) => highlight(event.target)}
+          onBlur={() => setHoveredId(undefined)}
+        >
+          {children(selectedId)}
+        </div>
+      </section>
     </>
   );
 }
