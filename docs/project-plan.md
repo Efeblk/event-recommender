@@ -382,8 +382,8 @@ and English, plan an evening and save it. The final demo runs on that URL.
   checks passed. All 12 Vercel smoke cards matched the bundled catalog.
   No live Gemini request or deployment.
 - 2026-12-18 — Local run `presentation-1c7c51b3` produced the 40-second
-  [Turkish](presentation/Event-Recommender-TR.mp4) and
-  [English](presentation/Event-Recommender-EN.mp4) videos for Sprint 4.
+  [Turkish and English videos](https://github.com/Efeblk/event-recommender/tree/957c898edefa50282146be3ca36ffe3f2a1bc109/docs/presentation)
+  for Sprint 4.
   The demo replays scripted inputs to `search_events` and `get_event_details`
   with the [15 December catalog](../web/data/events.json). Both searches
   found two Kadıköy concerts for 19 December. A 600 TL ticket limit left
@@ -397,3 +397,9 @@ and English, plan an evening and save it. The final demo runs on that URL.
   web tests, 54 browser tests and 41 recorded agent cases passed.
   Typecheck, lint, Node and Vercel builds and both smoke checks passed.
   All 12 Vercel smoke cards matched the bundled catalog. No live calls.
+- 2026-12-18 — Local run `presentation-everywhere-1218` updated the
+  [Turkish](presentation/Event-Recommender-TR.mp4) and
+  [English](presentation/Event-Recommender-EN.mp4) videos. A text message
+  opens the story. The last shot shows the same concert on a laptop and
+  a phone. Both 42-second videos passed full audio and video decoding.
+  They use the recorded demo from PR #62.
