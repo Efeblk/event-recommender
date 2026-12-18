@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './offline';
 
 test.describe('saved plans', () => {
   test('explains that sign-in is off when the server has no Firebase settings', async ({ page }) => {

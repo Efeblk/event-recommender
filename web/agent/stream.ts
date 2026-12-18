@@ -2,7 +2,7 @@ import type { BaseLlm, BaseSessionService } from '@google/adk';
 import type { EventRecord, SearchResult } from '../lib/types.ts';
 import type { Plan } from '../parser/contract.ts';
 import type { RouteLookup } from '../lib/routes.ts';
-import type { WeatherLookup } from '../lib/weather.ts';
+import type { DayForecast, WeatherLookup } from '../lib/weather.ts';
 import type { UserStore } from '../lib/user-store.ts';
 import { ANONYMOUS_USER, createAgent, createRunner } from './agent.ts';
 import { createEventDetailsTool } from './tools/event-details.ts';
@@ -56,7 +56,15 @@ export function agentTurnStream(options: {
   onFinish?: () => void;
 }): ReadableStream<Uint8Array> {
   const sink = new CardSink();
-  const tools = agentTools(options.tools, sink.show, options.userId);
+  // Capture only successful lookups from this turn, never model text or session history.
+  const forecasts = new Map<string, DayForecast>();
+  const lookup = options.tools.weather;
+  const weather: WeatherLookup | undefined = lookup && (async (date, district) => {
+    const result = await lookup(date, district);
+    if (result) forecasts.set(`${result.date}:${result.district}`, result);
+    return result;
+  });
+  const tools = agentTools({ ...options.tools, weather }, sink.show, options.userId);
   const runner = createRunner(
     createAgent({
       model: options.model,
@@ -78,7 +86,9 @@ export function agentTurnStream(options: {
           sink,
           signal: options.signal,
         }))
-          controller.enqueue(line(event));
+          controller.enqueue(line(event.type === 'done' && forecasts.size
+            ? { ...event, forecasts: [...forecasts.values()] }
+            : event));
       } catch {
         controller.enqueue(
           line({

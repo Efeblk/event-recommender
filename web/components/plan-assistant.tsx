@@ -2,7 +2,7 @@
 import { memo, useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import {
   ArrowUp, ArrowUpRight, BookmarkCheck, CalendarPlus, CalendarRange, CircleCheck,
-  CloudSun, Drama, FileText, Heart, ListChecks, LoaderCircle, Music, RotateCcw,
+  Check, CloudSun, Copy, Drama, FileText, Heart, ListChecks, LoaderCircle, Music, RotateCcw,
   Route, Search, Square, Ticket, Timer,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -10,6 +10,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { AgentCard } from '@/components/agent-card';
 import { AssistantMarkdown } from '@/components/assistant-markdown';
 import { SiteHeader } from '@/components/site-header';
+import { Forecast, IstanbulWeather } from '@/components/forecast';
+import type { DayForecast } from '@/lib/weather';
 import { authHeaders, useAuth } from '@/components/auth';
 import type { AgentEventCard } from '@/agent/cards';
 import type { AgentStreamEvent } from '@/agent/turn';
@@ -21,6 +23,7 @@ type Turn = {
   text: string;
   cards: AgentEventCard[];
   tools: string[];
+  forecasts?: DayForecast[];
   language: SupportedLanguage;
   error?: string;
   /** The user stopped the answer before it finished. */
@@ -31,6 +34,32 @@ type Turn = {
 
 type CardSort = 'suggested' | 'date' | 'price';
 type FavoriteStatus = 'idle' | 'saving' | 'saved' | 'failed';
+
+function CopyReply({ text, english }: { text: string; english: boolean }) {
+  const [status, setStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
+  useEffect(() => {
+    if (status === 'idle') return;
+    const timer = setTimeout(() => setStatus('idle'), 2400);
+    return () => clearTimeout(timer);
+  }, [status]);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      setStatus('copied');
+    } catch {
+      setStatus('failed');
+    }
+  }
+  const labels = english
+    ? { idle: 'Copy answer', copied: 'Copied', failed: 'Could not copy' }
+    : { idle: 'Yanıtı kopyala', copied: 'Kopyalandı', failed: 'Kopyalanamadı' };
+  const Icon = status === 'copied' ? Check : Copy;
+  return (
+    <button className="copy-reply" type="button" onClick={copy} aria-live="polite">
+      <Icon size={14} aria-hidden="true" /> {labels[status]}
+    </button>
+  );
+}
 
 const TOOL_LABELS: Record<SupportedLanguage, Record<string, string>> = {
   tr: {
@@ -408,6 +437,8 @@ export default function PlanAssistant() {
             ...turn,
             cards: mergeCards(turn.cards, event.cards),
           }));
+        else if (event.type === 'done' && event.forecasts?.length)
+          update(answerId, (turn) => ({ ...turn, forecasts: event.forecasts }));
         else if (event.type === 'error')
           update(answerId, (turn) => ({
             ...turn,
@@ -473,24 +504,27 @@ export default function PlanAssistant() {
         >
           {!turnCount && (
             <p className="agent-kicker">
-              <span className="live-dot" aria-hidden="true" /> {catalogKicker(catalog)}
+              {catalog && <span className="live-dot" aria-hidden="true" />} {catalogKicker(catalog)}
             </p>
           )}
           <h1 id="agent-title">Plan <em>asistanı</em></h1>
           {!turnCount && (
             <>
               <p className="agent-description">
-                İstanbul’da ne yapmak istediğini Türkçe veya İngilizce yaz.
-                Birlikte, doğrulanmış bilet kayıtlarından bir plan yapalım.
+                İstanbul’da ne yapmak istersin? Semtini, tarihini ve bütçeni yaz.
+                Birlikte bir plan yapalım.
               </p>
               <p className="agent-description-en" lang="en">
-                Plan an Istanbul outing in English or Turkish. The assistant answers in your language.
+                Plan an Istanbul outing in English or Turkish.
               </p>
               <ul className="agent-capabilities" aria-label="Asistan özellikleri">
                 {CAPABILITIES.map(({ label, icon: Icon }) => (
                   <li key={label}><Icon size={14} aria-hidden="true" /> {label}</li>
                 ))}
               </ul>
+              <div className="hero-landscape">
+                <IstanbulWeather />
+              </div>
               <div className="starter-section">
                 <h2>Bir örnekle başla</h2>
                 <ul className="starter-prompts">
@@ -499,6 +533,7 @@ export default function PlanAssistant() {
                       <button
                         type="button"
                         className="starter-prompt"
+                        data-selected={message === prompt || undefined}
                         disabled={controlsDisabled}
                         onClick={() => fillComposer(prompt)}
                       >
@@ -567,7 +602,16 @@ export default function PlanAssistant() {
                           )}
                         </div>
                       )}
+                      {turn.forecasts?.map((day) => (
+                        <Forecast key={day.date + day.district} day={day} language={turn.language} />
+                      ))}
                       {turn.text && <AssistantMarkdown text={turn.text} />}
+                      {turn.text && !active && !turn.error && !turn.stopped && (
+                        <CopyReply text={turn.text} english={english} />
+                      )}
+                      {!active && !turn.text && !turn.cards.length && !turn.forecasts?.length && !turn.error && !turn.stopped && (
+                        <p className="agent-stopped">{english ? 'No answer received. Try rephrasing your request.' : 'Yanıt gelmedi. İsteğini farklı şekilde yazmayı dene.'}</p>
+                      )}
                       {thinking && (
                         <p className="agent-pending">
                           <span className="thinking-dot" aria-hidden="true" />

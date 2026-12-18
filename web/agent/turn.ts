@@ -5,6 +5,7 @@ import {
   type Runner,
 } from '@google/adk';
 import type { AgentEventCard } from './cards.ts';
+import type { DayForecast } from '../lib/weather.ts';
 
 export const MAX_MESSAGE_CHARS = 1000;
 export const MAX_LLM_CALLS_PER_TURN = 8;
@@ -14,7 +15,7 @@ export type AgentStreamEvent =
   | { type: 'tool'; name: string }
   | { type: 'cards'; tool: string; cards: AgentEventCard[] }
   | { type: 'error'; code: string; message: string }
-  | { type: 'done' };
+  | { type: 'done'; forecasts?: DayForecast[] };
 
 const SESSION_ID = /^[A-Za-z0-9_-]{8,64}$/;
 

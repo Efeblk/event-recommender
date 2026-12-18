@@ -26,13 +26,12 @@ import { findEvents } from '@/agent/tools/event-details';
 import { bearerToken } from '@/lib/auth';
 import { agentSessionService, requestUser, userStore } from '@/lib/user-data.node';
 import { createRouteLookup, routesConfigFrom, type RouteLookup } from '@/lib/routes';
-import { createWeatherLookup } from '@/lib/weather';
+import { weather } from '@/lib/weather';
 
 const MAX_REQUEST_BYTES = 8_000;
 const REQUEST_BODY_TIMEOUT_MS = 5_000;
 const TURN_BUDGET_MS = 60_000;
 
-const weather = createWeatherLookup();
 let routes: { key: string; lookup: RouteLookup } | undefined;
 function routeLookup() {
   const config = routesConfigFrom(runtime());

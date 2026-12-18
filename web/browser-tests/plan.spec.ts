@@ -1,4 +1,9 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './offline';
+
+const forecast = {
+  date: '2026-12-18', district: 'istanbul', conditions: ['clear', 'rain'],
+  minTemperatureC: 9.2, maxTemperatureC: 15.1, maxPrecipitationProbability: 65, outdoorAdvice: 'poor',
+};
 
 const card = {
   id: 'event-1',
@@ -26,6 +31,74 @@ const starterPrompt =
   'Bu hafta sonu akşam kişi başı 600 TL altı bir konser';
 
 test.describe('plan assistant', () => {
+  test('shows the Istanbul afternoon forecast without crowding the composer', async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2026-12-18T10:00:00Z'));
+    await page.route('**/api/weather', (route) => route.fulfill({ json: { forecast } }));
+    await page.goto('/');
+    const weather = page.getByLabel('İstanbul hava durumu');
+    await expect(weather).toContainText('Bugün · 12.00–23.00');
+    await expect(weather).toContainText('9–15 °C');
+    await expect(weather).toContainText('Yağmurlu');
+    await expect(weather).toContainText('Yağış ihtimali en çok %65');
+    await expect(weather).toContainText('Kapalı mekân önerilir');
+    await expect(weather.locator('svg')).toBeVisible();
+    await expect(page.getByLabel('Mesajın')).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+
+  test('drops the previous day at Istanbul midnight even if the next forecast is missing', async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-12-18T20:59:30Z') });
+    let requests = 0;
+    await page.route('**/api/weather', (route) => route.fulfill({
+      json: { forecast: ++requests === 1 ? forecast : null },
+    }));
+    await page.goto('/');
+    const weather = page.getByLabel('İstanbul hava durumu');
+    await expect(weather).toBeVisible();
+    await page.clock.fastForward(31_000);
+    await expect(weather).toBeHidden();
+    await expect.poll(() => requests).toBe(2);
+  });
+
+  test('offline weather stays hidden and reduced motion leaves starter controls usable', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.route('**/api/weather', (route) => route.abort());
+    const failed = page.waitForEvent('requestfailed', (req) => req.url().endsWith('/api/weather'));
+    await page.goto('/');
+    await failed;
+    await expect(page.getByLabel('İstanbul hava durumu')).toBeHidden();
+    const starter = page.getByRole('button', { name: /Konser · Bütçe/ });
+    await starter.click();
+    await expect(starter).toHaveAttribute('data-selected', 'true');
+    await expect(page.getByLabel('Mesajın')).toBeFocused();
+    expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
+  });
+
+  test('uses the tool forecast for the reply and copies only answer text', async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'clipboard', {
+        value: { writeText: async (value: string) => sessionStorage.setItem('copied', value) },
+      });
+    });
+    await page.route('**/api/agent', (route) => route.fulfill({
+      contentType: 'application/x-ndjson',
+      body: ndjson([
+        { type: 'tool', name: 'get_weather' },
+        { type: 'text', text: 'Kapalı bir yer seçelim.' },
+        { type: 'done', forecasts: [{ ...forecast, district: 'kadıköy' }] },
+      ]),
+    }));
+    await page.goto('/');
+    await page.getByLabel('Mesajın').fill('Kadıköy hava durumu');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.agent-reply .forecast')).toContainText('Kadıköy · 18 Ara');
+    await expect(page.locator('.agent-reply .forecast')).toContainText('9–15 °C');
+    await expect(page.getByRole('article')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Yanıtı kopyala' }).click();
+    await expect(page.getByText('Kopyalandı')).toBeVisible();
+    expect(await page.evaluate(() => sessionStorage.getItem('copied'))).toBe('Kapalı bir yer seçelim.');
+  });
+
   test('streams tool status, text and cards from tool results', async ({
     page,
   }) => {

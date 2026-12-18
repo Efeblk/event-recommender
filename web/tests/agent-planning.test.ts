@@ -395,6 +395,29 @@ const collect = async (stream: ReadableStream<Uint8Array>) =>
     .split('\n')
     .map((line) => JSON.parse(line) as AgentStreamEvent);
 
+await test('done includes only successful weather tool data and no cards from model text', async () => {
+  const date = '2026-11-07';
+  const forecast = summarizeDay(hourly(70, 61), date, 'kadıköy');
+  const events = await collect(agentTurnStream({
+    input: { sessionId: 'session-weather', message: 'Kadıköy hava durumu' },
+    userId: null,
+    model: new ScriptedLlm([
+      call('get_weather', { date, district: 'Kadıköy' }),
+      call('get_weather', { date, district: 'Kartal' }),
+      say('Kartal 30 °C'),
+    ]),
+    sessionService: new DocumentSessionService(memoryDocuments(), 'test'),
+    tools: {
+      now: () => new Date('2026-11-06T12:00:00Z'),
+      weather: async (_, district) => district === 'Kadıköy' ? forecast : null,
+      search: async () => assert.fail(),
+      lookup,
+    },
+  }));
+  assert.deepEqual(events.map((event) => event.type), ['tool', 'tool', 'text', 'done']);
+  assert.deepEqual(events.at(-1), { type: 'done', forecasts: [forecast] });
+});
+
 await test('a signed-in user plans and saves over two turns with a stored session', async () => {
   const documents = memoryDocuments();
   const sessions = new DocumentSessionService(documents, 'test');
