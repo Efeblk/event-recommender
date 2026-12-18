@@ -191,6 +191,7 @@ summary:focus-visible {
 .starter-prompts > li { animation-delay: calc(210ms + var(--card-index, 0) * 45ms); }
 
 .hero-landscape {
+  display: grid;
   grid-column: 2;
   grid-row: 1 / 6;
   align-self: stretch;
@@ -201,12 +202,81 @@ summary:focus-visible {
   overflow: hidden;
 }
 .forecast {
+  --sky: #ddeae4;
+  --horizon: #faf8ef;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: linear-gradient(var(--sky), var(--horizon));
+  color: #193932;
   display: grid;
   gap: 0.35rem;
   padding: 1.3rem;
   font-size: 0.8rem;
   font-weight: 650;
   animation: rise 300ms var(--ease-out) backwards;
+}
+.forecast[data-weather="clear"] { --sky: #c5e1e6; --horizon: #ffe1a5; }
+.forecast[data-weather="cloudy"] { --sky: #a2c5bf; --horizon: #eaf0e6; }
+.forecast[data-weather="rain"] { --sky: #88a8bf; --horizon: #dae7ea; }
+.forecast[data-weather="thunderstorm"] { --sky: #485574; --horizon: #a5b8cb; }
+.forecast[data-weather="snow"] { --sky: #a6c3d8; --horizon: #e7f2fa; }
+.forecast[data-weather="fog"] { --sky: #aec2bb; --horizon: #d7dfd7; }
+.forecast-scene {
+  position: absolute;
+  top: 0;
+  z-index: -2;
+  pointer-events: none;
+  height: 100%;
+  width: auto;
+  max-width: none;
+  left: 50%;
+  translate: -50% 0;
+  overflow: hidden;
+  mask-image: linear-gradient(90deg, transparent, black 16% 84%, transparent);
+}
+.forecast::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(100deg, #fffdf3ec 5%, #fffdf3c9 max(29%, 21rem), transparent max(44%, 24rem) 56%, #fffdf3cc 72%, #fffdf3ed);
+}
+.sunbeams { opacity: 0.46; animation: sun-turn 72s linear infinite; }
+.sun-halo { opacity: 0.55; animation: sun-pulse 4s ease-in-out infinite alternate; }
+.clouds { fill: #fffef8; }
+.clouds path, .mist path { animation: sky-drift 16s ease-in-out -6s infinite alternate; }
+.clouds path:first-child, .mist path:first-child { opacity: 0.53; animation-duration: 22s; }
+.clouds path:nth-child(2), .mist path:nth-child(2) { opacity: 0.76; animation-delay: -18s; }
+.clouds path:last-child, .mist path:last-child { opacity: 0.88; animation-duration: 10s; }
+.mist { opacity: 0.62; }
+[data-weather="rain"] .clouds { fill: #e2eaf1; }
+[data-weather="thunderstorm"] .clouds { fill: #313e60; animation: cloud-glow 11s ease-in-out infinite; }
+:is([data-weather="rain"], [data-weather="thunderstorm"]) .clouds { transform: translateY(-32px); }
+.lightning { fill: #fff2c9; opacity: 0.3; animation: glint 11s ease-in-out infinite; }
+.rainfall { color: #345b78; stroke-width: 1.5; }
+[data-weather="thunderstorm"] .rainfall, .snowfall { color: white; }
+.rainfall > g { animation: rain-fall 1.25s linear infinite; }
+.rainfall .far { animation-duration: 1.85s; animation-delay: -1.2s; }
+.snowfall { animation: snow-sway 4s ease-in-out infinite alternate; }
+.snowfall > g { animation: snow-fall 7s linear infinite; }
+.snowfall .far { animation-duration: 11s; animation-delay: -5s; }
+.forecast-scene .far { opacity: 0.55; translate: 43px 0; }
+.forecast:nth-child(even) .clouds path { animation-delay: -12s; }
+@keyframes sky-drift { from { transform: translateX(-24px); } to { transform: translateX(24px); } }
+@keyframes sun-turn { to { transform: rotate(360deg); } }
+@keyframes sun-pulse { to { transform: scale(1.22); opacity: 0.22; } }
+@keyframes rain-fall { to { transform: translate(-30px, 100px); } }
+@keyframes snow-fall { to { transform: translateY(100px); } }
+@keyframes snow-sway { from { transform: translateX(-6px); } to { transform: translateX(6px); } }
+@keyframes glint {
+  0%, 70%, 79%, 100% { opacity: 0.12; }
+  73% { opacity: 0.85; }
+}
+@keyframes cloud-glow {
+  0%, 70%, 79%, 100% { opacity: 1; }
+  73% { opacity: 0.55; }
 }
 .forecast time { font-size: 0.72rem; letter-spacing: 0.045em; }
 .forecast-reading, .forecast-note { display: flex; align-items: center; flex-wrap: wrap; gap: 0.55rem; }
@@ -216,13 +286,21 @@ summary:focus-visible {
   white-space: nowrap;
 }
 .forecast-note { gap: 0.15rem 0.65rem; font-weight: 550; }
-.istanbul-weather .forecast {
-  background: linear-gradient(125deg, #fff0d6 10%, #fff0d6e6 43%, transparent 76%);
+.istanbul-weather .forecast { height: 100%; align-content: start; grid-template-columns: 60%; }
+.istanbul-weather .forecast-scene {
+  left: 76%;
+  height: 55%;
+  mask-image: linear-gradient(black 64%, transparent);
+}
+.istanbul-weather .forecast::after {
+  background:
+    linear-gradient(94deg, #fff5df 4%, #fff5dfeb 54%, transparent 72%),
+    url('/istanbul.svg#forecast') right bottom / 100% auto no-repeat;
 }
 .istanbul-weather .forecast-note { flex-direction: column; align-items: start; }
 .forecast a {
   width: fit-content;
-  color: #4e5643;
+  color: #283e38;
   font-size: 0.68rem;
   text-decoration: underline;
   text-underline-offset: 0.2em;
@@ -235,8 +313,6 @@ summary:focus-visible {
   padding: 1rem 1.2rem;
   border: 1px solid #d5e1d8;
   border-radius: 1rem;
-  background: linear-gradient(105deg, #e9f2ed, #f7f7ed);
-  color: var(--green);
 }
 .forecast-icon {
   grid-area: icon;
@@ -245,12 +321,12 @@ summary:focus-visible {
   width: 3.5rem;
   aspect-ratio: 1;
   border-radius: 50%;
-  background: #d1e5dc;
+  background: #ffffffb8;
 }
 .agent-reply .forecast-reading { grid-area: reading; font-size: 0.9rem; }
 .agent-reply .forecast time {
   grid-area: place;
-  color: var(--muted);
+  color: #283e38;
   letter-spacing: 0.01em;
   font-size: 0.78rem;
 }
@@ -278,7 +354,7 @@ summary:focus-visible {
   display: inline-flex;
   align-items: center;
   gap: 0.15rem;
-  color: var(--muted);
+  color: #283e38;
 }
 @media (max-width: 900px) {
   .agent-reply .forecast {
@@ -286,6 +362,10 @@ summary:focus-visible {
     grid-template-areas: "icon reading source" "icon place source" "notes notes notes";
   }
   .agent-reply .forecast-note { justify-self: start; margin-top: 0.45rem; }
+  .agent-reply .forecast-scene { left: 67%; height: 80%; }
+  .agent-reply .forecast::after {
+    background: linear-gradient(100deg, #fffdf3f5, #fffdf3db max(45%, 19rem), transparent 68%, #fffdf3dc 84%);
+  }
 }
 @media (max-width: 560px) {
   .agent-reply .forecast {
@@ -295,8 +375,19 @@ summary:focus-visible {
     column-gap: 0.65rem;
   }
   .forecast-icon { width: 2.7rem; }
+  .agent-reply .forecast-scene {
+    left: 87%;
+    height: 5rem;
+    mask-image: linear-gradient(black 70%, transparent);
+  }
+  .agent-reply .forecast::after {
+    background:
+      linear-gradient(90deg, #fffdf3ed, #fffdf3d9 71%, transparent 86%),
+      linear-gradient(transparent 28%, #fffdf3dd 74%);
+  }
   .agent-reply .forecast-reading strong { font-size: 1.6rem; }
-  .agent-reply .forecast time { font-size: 0.7rem; }
+  .agent-reply .forecast-reading { margin-right: 3.4rem; gap: 0.15rem 0.45rem; }
+  .agent-reply .forecast time { font-size: 0.7rem; margin-right: 3rem; }
   .agent-reply .forecast-note { font-size: 0.7rem; gap: 0.3rem; }
   .agent-reply .forecast-note span { padding-inline: 0.4rem; }
 }
@@ -1189,6 +1280,12 @@ ol.agent-list { list-style: decimal; }
   .istanbul-weather .forecast time, .istanbul-weather .forecast a { font-size: 0.64rem; }
   .istanbul-weather .forecast-reading strong { font-size: 1.35rem; }
   .istanbul-weather .forecast-note { gap: 0; }
+  .istanbul-weather .forecast-scene { left: 81%; height: 62%; }
+  .istanbul-weather .forecast::after {
+    background:
+      linear-gradient(100deg, #fff5df, #fff5dfed 51%, transparent 71%),
+      url('/istanbul.svg#forecast') right bottom / 11rem auto no-repeat;
+  }
   .starter-section { margin-top: 1rem; }
   .starter-prompts { gap: 0.45rem; }
   .starter-prompt { gap: 0.4rem; padding: 0.65rem; }

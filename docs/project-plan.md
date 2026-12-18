@@ -389,3 +389,11 @@ and English, plan an evening and save it. The final demo runs on that URL.
   found two Kadıköy concerts for 19 December. A 600 TL ticket limit left
   one 599 TL session with two ticket links. All 50 browser tests passed
   on `48f23ea`. The demo used no live Gemini calls.
+- 2026-12-18 — Local run `weather-1218` on `t3/weather-card-scenes`.
+  The Istanbul and chat cards show six forecast scenes. Reduced motion
+  keeps each scene still. At 1280 and 375 pixels, the lowest measured
+  text contrast in the static scenes was 6.20:1. Active chat turns persist
+  in `sessionStorage` across `/saved` navigation until restart. All 898
+  web tests, 54 browser tests and 41 recorded agent cases passed.
+  Typecheck, lint, Node and Vercel builds and both smoke checks passed.
+  All 12 Vercel smoke cards matched the bundled catalog. No live calls.

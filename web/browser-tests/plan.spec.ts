@@ -41,9 +41,43 @@ test.describe('plan assistant', () => {
     await expect(weather).toContainText('Yağmurlu');
     await expect(weather).toContainText('Yağış ihtimali en çok %65');
     await expect(weather).toContainText('Kapalı mekân önerilir');
-    await expect(weather.locator('svg')).toBeVisible();
+    await expect(weather.locator('.forecast')).toHaveAttribute('data-weather', 'rain');
+    await expect(weather.locator('.forecast-reading svg')).toBeVisible();
+    await expect(weather.locator('.forecast-scene .rainfall')).toBeVisible();
     await expect(page.getByLabel('Mesajın')).toBeInViewport({ ratio: 1 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+
+  test('animates each reported sky and keeps a static scene with reduced motion', async ({ page }) => {
+    const scenes = [
+      ['cloudy', 'clouds'], ['rain', 'rainfall'], ['clear', 'sunbeams'],
+      ['snow', 'snowfall'], ['fog', 'mist'], ['thunderstorm', 'lightning'],
+    ];
+    const forecasts = scenes.map(([kind], index) => ({
+      ...forecast, date: `2026-12-${19 + index}`, district: 'kadıköy', conditions: [kind],
+      ...(kind === 'cloudy' ? { minTemperatureC: 12, maxTemperatureC: 14, maxPrecipitationProbability: 3, outdoorAdvice: 'good' } : {}),
+    }));
+    await page.route('**/api/agent', (route) => route.fulfill({
+      contentType: 'application/x-ndjson',
+      body: ndjson([{ type: 'done', forecasts }]),
+    }));
+    await page.goto('/');
+    await page.getByLabel('Mesajın').fill('Kadıköy hava durumu');
+    await page.keyboard.press('Enter');
+    const cards = page.locator('.agent-reply .forecast');
+    await expect(cards).toHaveCount(scenes.length);
+    for (const [index, [kind, layer]] of scenes.entries()) {
+      const card = cards.nth(index);
+      await expect(card).toHaveAttribute('data-weather', kind);
+      const sky = card.locator('svg.forecast-scene[aria-hidden="true"]');
+      await expect(sky.locator('.' + layer)).toBeVisible();
+      await expect(sky).toHaveCSS('pointer-events', 'none');
+      expect(await sky.evaluate((svg) => svg.getAnimations({ subtree: true }).length)).toBeGreaterThan(0);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect.poll(() => page.evaluate(() => document.getAnimations().length)).toBe(0);
+    await expect(cards.locator('.forecast-scene:visible')).toHaveCount(scenes.length);
   });
 
   test('drops the previous day at Istanbul midnight even if the next forecast is missing', async ({ page }) => {
@@ -130,6 +164,8 @@ test.describe('plan assistant', () => {
     await expect(strips.last()).toContainText('Beşiktaş · 18 Dec');
     await expect(strips.last()).toContainText('9–15 °C');
     await expect(strips.last().locator('.forecast-note')).toHaveCount(0);
+    await expect(strips.last().locator('.forecast-scene')).toHaveCount(0);
+    await expect(strips.last()).not.toHaveAttribute('data-weather');
     await expect(page.locator('.agent-reply + .event-map + .event-picks h2')).toHaveText('Event picks 2');
     const summary = page.locator('.event-map summary');
     await expect(summary).toContainText('1 district · 1 event');
@@ -637,5 +673,36 @@ test.describe('plan assistant', () => {
     await page.reload();
     await expect(page.getByText('İstanbul · 2.301 güncel etkinlik · son kontrol 15 Ara')).toBeVisible();
     await expect(page.getByText('Plan an Istanbul outing in English or Turkish.', { exact: false })).toBeVisible();
+  });
+
+  test('preserves the active chat when returning from /saved until restarted', async ({ page }) => {
+    await page.route('**/api/agent', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/x-ndjson',
+        body: ndjson([
+          { type: 'tool', name: 'search_events' },
+          { type: 'cards', tool: 'search_events', cards: [card] },
+          { type: 'text', text: 'Kadıköy konser önerisi hazır.' },
+          { type: 'done' },
+        ]),
+      }),
+    );
+    await page.goto('/');
+    await page.getByLabel('Mesajın').fill("Kadıköy'de caz");
+    await page.getByRole('button', { name: 'Gönder' }).click();
+    await expect(page.getByText('Kadıköy konser önerisi hazır.')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Gece Cazı' })).toBeVisible();
+
+    await page.goto('/saved');
+    await expect(page).toHaveURL('/saved');
+    await page.goto('/');
+    await expect(page.getByText('Kadıköy konser önerisi hazır.')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Gece Cazı' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Yeni sohbet' }).click();
+    await expect(page.getByText('Kadıköy konser önerisi hazır.')).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByText('Kadıköy konser önerisi hazır.')).toHaveCount(0);
   });
 });

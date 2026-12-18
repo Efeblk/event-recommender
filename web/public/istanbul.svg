@@ -8,8 +8,11 @@
       <path d="M2 2v5h3V2z" fill="#f9e5ba"/>
     </pattern>
   </defs>
-  <path fill="url(#sky)" d="M0 0h420v260H0z"/>
-  <circle cx="350" cy="88" r="53" fill="#e98350"/>
+  <style>#forecast:target { display: none; }</style>
+  <g id="forecast">
+    <path fill="url(#sky)" d="M0 0h420v260H0z"/>
+    <circle cx="350" cy="88" r="53" fill="#e98350"/>
+  </g>
   <g stroke="#294a3c" stroke-width="2" stroke-linecap="round">
     <path d="M251 37q8-1 14 6 2-8 13-11m-4 27q5-2 10 2 2-6 9-7M369 45q7-2 12 4 3-7 11-8"/>
   </g>

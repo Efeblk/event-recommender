@@ -232,7 +232,11 @@ const FAVORITE_LABELS = {
 };
 
 const SESSION_KEY = 'event-rec.agent.session';
+const THREAD_KEY = 'event-rec.agent.thread';
+const MAX_STORED_TURNS = 40;
 const MAX_MESSAGE_CHARS = 1000;
+
+type StoredTurn = Omit<Turn, 'plannedIds'> & { plannedIds?: string[] };
 
 function newSessionId() {
   const id = crypto.randomUUID().replace(/-/g, '');
@@ -245,6 +249,85 @@ function currentSessionId() {
   return stored && /^[A-Za-z0-9_-]{8,64}$/.test(stored)
     ? stored
     : newSessionId();
+}
+
+const EMPTY_TURNS: Turn[] = [];
+let threadSnapshot: Turn[] | null = null;
+const threadListeners = new Set<() => void>();
+
+function loadStoredTurns(): Turn[] {
+  if (typeof sessionStorage === 'undefined') return EMPTY_TURNS;
+  try {
+    const sessionId = sessionStorage.getItem(SESSION_KEY);
+    const raw = sessionStorage.getItem(THREAD_KEY);
+    if (!sessionId || !raw) return EMPTY_TURNS;
+    const parsed = JSON.parse(raw) as { sessionId?: unknown; turns?: unknown };
+    if (parsed.sessionId !== sessionId || !Array.isArray(parsed.turns)) return EMPTY_TURNS;
+    const valid = (parsed.turns as StoredTurn[])
+      .filter(
+        (turn): turn is StoredTurn =>
+          Boolean(turn) &&
+          typeof turn.id === 'string' &&
+          (turn.role === 'user' || turn.role === 'assistant') &&
+          typeof turn.text === 'string' &&
+          Array.isArray(turn.cards) &&
+          Array.isArray(turn.tools),
+      )
+      .slice(-MAX_STORED_TURNS)
+      .map(({ plannedIds, ...rest }) => ({
+        ...rest,
+        plannedIds: Array.isArray(plannedIds) ? new Set(plannedIds) : undefined,
+      }));
+    return valid.length ? valid : EMPTY_TURNS;
+  } catch {
+    return EMPTY_TURNS;
+  }
+}
+
+function getThreadSnapshot(): Turn[] {
+  if (threadSnapshot === null) threadSnapshot = loadStoredTurns();
+  return threadSnapshot;
+}
+
+function subscribeThread(listener: () => void) {
+  threadListeners.add(listener);
+  return () => {
+    threadListeners.delete(listener);
+  };
+}
+
+function setThreadTurns(next: Turn[] | ((current: Turn[]) => Turn[])) {
+  const current = getThreadSnapshot();
+  const resolved = typeof next === 'function' ? next(current) : next;
+  threadSnapshot = resolved.length ? resolved : EMPTY_TURNS;
+  for (const listener of threadListeners) listener();
+}
+
+function saveStoredTurns(turns: Turn[]) {
+  try {
+    if (!turns.length) {
+      sessionStorage.removeItem(THREAD_KEY);
+      return;
+    }
+    const payload: { sessionId: string; turns: StoredTurn[] } = {
+      sessionId: currentSessionId(),
+      turns: turns.slice(-MAX_STORED_TURNS).map(({ plannedIds, ...rest }) => ({
+        ...rest,
+        plannedIds: plannedIds ? [...plannedIds] : undefined,
+      })),
+    };
+    sessionStorage.setItem(THREAD_KEY, JSON.stringify(payload));
+  } catch {
+    // Private browsing or storage quota limits keep the chat in memory only.
+  }
+}
+
+function clearStoredTurns() {
+  try {
+    sessionStorage.removeItem(THREAD_KEY);
+  } catch {
+    // Ignore storage access failures.
+  }
 }
 
 /** Reads newline-delimited JSON events from the agent route. */
@@ -340,7 +423,12 @@ export default function PlanAssistant() {
     () => true,
     () => false,
   );
-  const [turns, setTurns] = useState<Turn[]>([]);
+  const turns = useSyncExternalStore(
+    subscribeThread,
+    getThreadSnapshot,
+    () => EMPTY_TURNS,
+  );
+  const setTurns = setThreadTurns;
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -358,6 +446,11 @@ export default function PlanAssistant() {
   const turnCount = turns.length;
   const latestUserIndex = turns.findLastIndex((turn) => turn.role === 'user');
   const controlsDisabled = !hydrated || busy;
+
+  useEffect(() => {
+    if (!hydrated || busy) return;
+    saveStoredTurns(turns);
+  }, [hydrated, turns, busy]);
 
   useEffect(() => {
     if (turnCount) latestUserTurn.current?.scrollIntoView({ block: 'start' });
@@ -395,6 +488,7 @@ export default function PlanAssistant() {
   }
 
   function restart() {
+    clearStoredTurns();
     newSessionId();
     setTurns([]);
     setError('');
